@@ -77,3 +77,13 @@ El resultado hay que copiarlo a `Assets/Resources/granada_map.json`.
 Los datos geográficos son **© colaboradores de OpenStreetMap**, bajo
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Si distribuyes el juego
 tienes que mantener esa atribución visible.
+
+## Comprobación visual
+
+![Recorrido sobre el callejero real](recorrido.png)
+
+Plano cenital de los datos ya procesados. Gris: callejero real. Ocre: la Catedral
+y San Pedro sobre su huella real. Verde: salida y entrada. Amarillo: ida.
+Rojo: Carrera Oficial. Azul: regreso. Los puntos blancos son los anclajes del
+itinerario (puerta de la iglesia, Plaza Nueva, Puerta Real, palco de horas,
+tribuna, puerta de la Catedral…).
