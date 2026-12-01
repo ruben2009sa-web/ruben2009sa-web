@@ -4,6 +4,7 @@ using Granada.Core;
 using Granada.Data;
 using Granada.Paso;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.Crowd
 {
@@ -132,7 +133,9 @@ namespace Granada.Crowd
             {
                 var go = new GameObject("Espectador_" + i);
                 go.transform.SetParent(parent, false);
-                AddRenderer(go, body, mats.Crowd);
+                if (ArtLibrary.Instanciar("Publico", go.transform, Vector3.zero,
+                                          Quaternion.identity, false) == null)
+                    AddRenderer(go, body, mats.Crowd);
 
                 var armGo = new GameObject("Brazo");
                 armGo.transform.SetParent(go.transform, false);

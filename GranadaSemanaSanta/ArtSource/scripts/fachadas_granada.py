@@ -251,10 +251,10 @@ def main():
         resumen.append((nombre, ancho, fondo, alto, info['triangulos']))
 
         gbake.desplegar(obj, margen=0.004, angulo=66)
-        gbake.hornear(obj, nombre, os.path.join(PROY, "Assets", "Art", "Textures"),
+        gbake.hornear(obj, nombre, os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
                       size=size, ao_samples=6 if QUICK else 28)
         gexport.guardar_blend(os.path.join(RAIZ, "blend", nombre.lower() + ".blend"))
-        gexport.exportar_fbx([obj], os.path.join(PROY, "Assets", "Art", "Models",
+        gexport.exportar_fbx([obj], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
                                                  nombre + ".fbx"))
         grender.preview([obj], os.path.join(RAIZ, "previews", "fachadas",
                                             nombre + ".png"),

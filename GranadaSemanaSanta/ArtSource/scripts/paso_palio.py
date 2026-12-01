@@ -665,14 +665,14 @@ def main():
     # UV + horneado
     size = 512 if QUICK else 2048
     gbake.desplegar(paso, margen=0.004, angulo=66)
-    carpeta_tex = os.path.join(PROY, "Assets", "Art", "Textures")
+    carpeta_tex = os.path.join(PROY, "Assets", "Resources", "Art", "Textures")
     rutas = gbake.hornear(paso, "PasoPalio", carpeta_tex, size=size,
                           ao_samples=8 if QUICK else 48, hacer_ao=True)
     for k, v in rutas.items():
         print(f"[TEX] {k}: {os.path.basename(v)}")
 
     gexport.guardar_blend(os.path.join(RAIZ, "blend", "paso_palio.blend"))
-    gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Art", "Models",
+    gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
                                               "PasoPalio.fbx"))
 
     grender.preview([paso], os.path.join(RAIZ, "previews", "paso_palio_estudio.png"),

@@ -3,6 +3,7 @@ using UnityEngine;
 using Granada.Core;
 using Granada.Data;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.City
 {
@@ -14,6 +15,41 @@ namespace Granada.City
     /// </summary>
     public static class BuildingBuilder
     {
+        /// <summary>Un tipo de fachada modelada en Blender, con sus medidas reales.</summary>
+        struct Fachada
+        {
+            public string Nombre;
+            public float Ancho;
+            public float Fondo;
+            public Fachada(string n, float a, float f) { Nombre = n; Ancho = a; Fondo = f; }
+        }
+
+        // Las medidas son las del modelo; cambiarlas aqui sin tocar el .blend
+        // descuadraria las manzanas.
+        static readonly Fachada[] Estrechas =
+        {
+            new Fachada("FachadaDarro", 9.0f, 11.0f),
+            new Fachada("FachadaMirador", 10.0f, 12.0f),
+        };
+        static readonly Fachada[] Medias =
+        {
+            new Fachada("FachadaReyesCatolicos", 11.5f, 14.0f),
+            new Fachada("FachadaMirador", 10.0f, 12.0f),
+            new Fachada("FachadaDarro", 9.0f, 11.0f),
+        };
+        static readonly Fachada[] Anchas =
+        {
+            new Fachada("FachadaGranVia", 13.0f, 15.0f),
+            new Fachada("FachadaReyesCatolicos", 11.5f, 14.0f),
+        };
+
+        static Fachada[] Repertorio(float anchoCalle)
+        {
+            if (anchoCalle >= 19f) return Anchas;
+            if (anchoCalle >= 10f) return Medias;
+            return Estrechas;
+        }
+
         public static void BuildBlocks(MapData map, Transform parent, MaterialLibrary mats,
                                        Occupancy occ, List<Vector2> routeSamples, GameConfig cfg)
         {
@@ -35,22 +71,27 @@ namespace Granada.City
                 float setback = street.Width * 0.5f + (narrow ? 0.6f : 3.4f);
 
                 for (int side = -1; side <= 1; side += 2)
-                    LineStreetSide(street, side, setback, chunker, occ, rnd, routeSamples, cfg);
+                    LineStreetSide(street, side, setback, chunker, occ, rnd, routeSamples,
+                                   cfg, parent);
             }
 
             chunker.Flush();
         }
 
         static void LineStreetSide(StreetData street, int side, float setback, MeshChunker chunker,
-                                   Occupancy occ, Rnd rnd, List<Vector2> routeSamples, GameConfig cfg)
+                                   Occupancy occ, Rnd rnd, List<Vector2> routeSamples,
+                                   GameConfig cfg, Transform parent)
         {
             var path = CityBuilder.OffsetPolyline(street.Points, setback * side);
             float travelled = 0f;
             float total = Length(path);
+            var repertorio = Repertorio(street.Width);
+            bool conModelos = ArtLibrary.Disponible(repertorio[0].Nombre);
 
             while (travelled < total - 4f)
             {
-                float width = rnd.Range(6.5f, 13.5f);
+                Fachada fachada = repertorio[rnd.RangeInt(0, repertorio.Length)];
+                float width = conModelos ? fachada.Ancho : rnd.Range(6.5f, 13.5f);
                 if (travelled + width > total) width = total - travelled;
                 if (width < 4f) break;
 
@@ -61,12 +102,27 @@ namespace Granada.City
                 dir.Normalize();
                 Vector2 nrm = new Vector2(-dir.y, dir.x) * side;   // points away from the street
 
-                float depth = rnd.Range(10f, 17f);
+                float depth = conModelos ? fachada.Fondo : rnd.Range(10f, 17f);
                 Vector2 center = (a + b) * 0.5f + nrm * (depth * 0.5f);
 
                 if (!Fits(occ, center, dir, nrm, width, depth))
                 {
                     travelled += width * 0.5f;
+                    continue;
+                }
+
+                if (conModelos)
+                {
+                    // La fachada del modelo mira a su -Y en Blender, que al
+                    // exportar se convierte en el +Z de Unity: por eso el
+                    // frente del edificio se orienta hacia -nrm, la calle.
+                    Vector3 haciaLaCalle = new Vector3(-nrm.x, 0f, -nrm.y);
+                    ArtLibrary.Instanciar(fachada.Nombre, parent,
+                                          new Vector3(center.x, 0f, center.y),
+                                          Quaternion.LookRotation(haciaLaCalle, Vector3.up),
+                                          cfg.Shadows);
+                    BlockFootprint(occ, center, dir, nrm, width, depth);
+                    travelled += width + rnd.Range(0.1f, 0.8f);
                     continue;
                 }
 

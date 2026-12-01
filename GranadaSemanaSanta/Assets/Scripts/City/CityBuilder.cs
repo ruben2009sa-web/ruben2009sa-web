@@ -45,7 +45,8 @@ namespace Granada.City
 
             // Monuments are placed on their real footprints and must claim their ground
             // before any procedural block is allowed to grow.
-            result.Church = LandmarkBuilder.BuildAll(map, root.transform, mats, occ, out result.Cathedral);
+            result.Church = LandmarkBuilder.BuildAll(map, root.transform, mats, occ,
+                                                     out result.Cathedral, cfg.Shadows);
 
             if (cfg.GenerateBuildings)
                 BuildingBuilder.BuildBlocks(map, root.transform, mats, occ, routeSamples, cfg);

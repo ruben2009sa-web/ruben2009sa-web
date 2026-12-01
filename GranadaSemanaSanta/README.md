@@ -184,12 +184,38 @@ ancho de una calle de 7,5 m), el palio no cabía por la puerta ni de rodillas, l
 sillas de la Carrera Oficial costaban 730.000 vértices ellas solas, y el estado
 "bloqueado" oscilaba cada fotograma.
 
+### El arte, y cómo regenerarlo
+
+Todo está en `ArtSource/`, con su propio README. En resumen:
+
+```bash
+apt-get install -y blender python3-numpy
+
+blender --background --python ArtSource/scripts/paso_palio.py
+blender --background --python ArtSource/scripts/paso_misterio.py
+blender --background --python ArtSource/scripts/iglesia_san_pedro.py
+blender --background --python ArtSource/scripts/fachadas_granada.py
+blender --background --python ArtSource/scripts/personajes.py
+python3 ArtSource/scripts/empaquetar_texturas.py
+
+# revisar una pieza suelta sin reconstruir todo
+blender --background --python ArtSource/scripts/revisar_piezas.py -- paso_palio varales virgen
+```
+
+Añade `-- --quick` a cualquiera para iterar rápido (texturas a 512 en vez de 2048).
+
+Ya dentro de Unity, el menú **Granada → Preparar modelos y texturas de Blender**
+marca los mapas de normales, pone los personajes como Humanoid, recorta los
+ciclos de animación según el `.clips.json` de cada FBX y crea un Animator
+Controller por personaje.
+
 ### Lo que sigue sin verificar
 
 Lo honesto es decirlo claro. Nadie ha comprobado todavía en un dispositivo:
 
-- que los cuatro shaders compilen en Unity (son ShaderLab estándar, pero sin editor
-  no se pueden compilar);
+- que los FBX importen bien en Unity y que los personajes se mapeen como Humanoid
+  sin retoques;
+- que los cuatro shaders de respaldo compilen (son ShaderLab estándar);
 - el aspecto real, la iluminación y el rendimiento en un móvil;
 - que la escena `.unity` escrita a mano abra sin avisos en tu versión de Unity;
 - que el sintetizador de la marcha suene bien (la lógica es correcta; el timbre es
@@ -204,19 +230,21 @@ seis cosas.
 
 ## Decisiones que conviene conocer
 
-**Todo se genera por código.** No hay FBX, ni texturas, ni prefabs, ni animaciones
-importadas. Las personas están hechas con primitivas y animadas por código, y la
-ciudad se construye al arrancar. Eso tiene un motivo práctico: el proyecto entero
-viaja como texto, se diffea en git y no depende de assets que yo no puedo crear
-aquí. Tiene un coste evidente: **el acabado es de maqueta estilizada, no
-fotorrealista**. Para llegar a lo que pides en el punto 7 hay que meter modelos y
-texturas reales encima de esta base.
+**Los modelos son modelos.** Todo lo que se ve se produce en Blender: se modela,
+se textura con materiales PBR y se hornea a mapas de imagen. El proyecto incluye
+los `.blend` originales, los FBX y los PNG. La generación por código sigue en el
+repositorio como **respaldo**: si faltan los recursos de `Resources/Art`, el juego
+arranca igualmente con la geometría antigua en vez de quedarse en negro.
 
-**Los edificios corrientes son procedurales.** Las calles, las plazas y las huellas
-de los monumentos son reales; las manzanas de viviendas se generan ajustadas a los
-ejes reales de esas calles, con alturas por tipo de vía y balcones. La Catedral,
-San Pedro y la Capilla Real están sobre su huella real, pero son volumetrías, no
-modelos levantados.
+Lo que está modelado a día de hoy: el paso de palio, el paso de misterio, la
+iglesia de San Pedro y San Pablo sobre su huella real, cuatro tipos de fachada
+granadina y cuatro personajes (nazareno, costalero, músico y público) con
+esqueleto humanoide y ciclos de animación.
+
+Lo que sigue siendo procedural: la Catedral, la Capilla Real, el Sagrario y la
+Madraza (volumetrías sobre su huella real), el pavimento, el mobiliario urbano y
+el público de fondo, que se hornea en mallas grandes porque instanciar mil
+modelos completos no compensa en un móvil.
 
 **La música es original, generada por código.** Me pediste "marchas procesionales
 originales o música con licencia". No puedo entregar ninguna marcha existente sin
@@ -224,6 +252,11 @@ licencia, así que `MarchaSynth` **compone y sintetiza** una marcha en re menor 
 tiempo real: bombo a 1 y 3, caja a 2 y 4, platillos por frase, y cornetas a tres
 voces. Es original y no tiene problema de derechos. Si consigues licencia de una
 marcha real, se sustituye cambiando ese único componente.
+
+**Las medidas del arte las manda el juego.** El paso de palio se modela con el
+techo a 3,06 m de la parihuela y el de misterio con la cruz a 3,05 m, porque el
+juego compara esa altura con el dintel de la iglesia. Los scripts lo comprueban e
+informan en cada ejecución; si alguien mueve el techo, salta en la consola.
 
 **La dificultad de la puerta es la altura, no los jambajes.** El hueco en la rejilla
 de colisión es algo más ancho que la puerta tallada: raspar las jambas sobre una
@@ -243,6 +276,19 @@ comprueba con precisión real, que es lo que hace emocionante una salida.
 | 5. Salida de la iglesia | Hecha |
 | 6. Carrera Oficial y recorrido completo | Hecha |
 | 7. Optimización y Android | Configurado y medido; **falta compilar y probar en un móvil** |
+
+### Fase de arte
+
+| Paso | Estado |
+|---|---|
+| Cadena de producción en Blender | Hecha |
+| Paso de palio | Hecho |
+| Paso de misterio | Hecho |
+| Iglesia de San Pedro sobre huella real | Hecha |
+| Fachadas modulares de Granada | Hechas |
+| Personajes con esqueleto y animación | Modelados y animados; **falta que Unity genere los controladores** |
+| Integración en Unity | Hecha, con respaldo procedural |
+| APK | **Bloqueado: falta activar la licencia de Unity** |
 
 ### Siguientes pasos naturales
 

@@ -4,6 +4,7 @@ using Granada.Core;
 using Granada.Data;
 using Granada.Paso;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.Cortejo
 {
@@ -102,6 +103,27 @@ namespace Granada.Cortejo
 
                 var go = new GameObject(kind + "_" + _members.Count);
                 go.transform.SetParent(parent, false);
+
+                // Los nazarenos van con el modelo de Blender (tunica, capirote y
+                // cirio). Las insignias, estandartes y la presidencia siguen con
+                // la malla generada, porque lo que las distingue es la vara o el
+                // panyo que llevan, no el cuerpo.
+                if (kind == MemberKind.Nazareno &&
+                    ArtLibrary.Instanciar("Nazareno", go.transform, Vector3.zero,
+                                          Quaternion.identity, cfg.Shadows) != null)
+                {
+                    _members.Add(new CortejoMember
+                    {
+                        Kind = kind,
+                        Root = go.transform,
+                        Flame = null,
+                        Ahead = ahead,
+                        Lateral = lateral,
+                        PhaseOffset = rnd.Range(0f, 1f),
+                        Sway = rnd.Range(0.6f, 1.25f)
+                    });
+                    continue;
+                }
 
                 Mesh body, flame;
                 meshes.Get(kind, rnd, out body, out flame);

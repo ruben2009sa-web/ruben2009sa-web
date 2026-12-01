@@ -1,0 +1,22 @@
+{
+ "clips": [
+  {
+   "nombre": "Zancada",
+   "inicio": 1,
+   "fin": 27,
+   "bucle": true
+  },
+  {
+   "nombre": "Racheo",
+   "inicio": 33,
+   "fin": 51,
+   "bucle": true
+  },
+  {
+   "nombre": "Iguala",
+   "inicio": 57,
+   "fin": 105,
+   "bucle": true
+  }
+ ]
+}

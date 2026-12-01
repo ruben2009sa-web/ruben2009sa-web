@@ -53,7 +53,7 @@ def preview(objs, ruta, angulo=38.0, elevacion=16.0, size=(900, 1100),
     luces = []
     if nocturno:
         # luz calida baja, como la de la candeleria y los faroles de la calle
-        escala = max(1.0, (radio / 2.5) ** 2)
+        escala = max(0.12, (radio / 2.5) ** 2)
         for pos, energia, color in (((0.0, radio * 0.6, radio * 0.25), 220, (1.0, 0.62, 0.28)),
                                     ((-radio, -radio, radio * 1.3), 420, (1.0, 0.74, 0.42)),
                                     ((radio * 1.4, -radio * 0.6, radio * 0.9), 160, (0.5, 0.6, 1.0))):
@@ -66,9 +66,10 @@ def preview(objs, ruta, angulo=38.0, elevacion=16.0, size=(900, 1100),
             bpy.context.collection.objects.link(o)
             luces.append(o)
     else:
-        # La potencia tiene que crecer con el cuadrado del tamanyo: si no, un
-        # edificio de cincuenta metros sale casi a oscuras.
-        escala = max(1.0, (radio / 2.5) ** 2)
+        # La potencia va con el cuadrado del tamanyo en los dos sentidos: un
+        # edificio de cincuenta metros sale a oscuras si no se sube, y una
+        # figura de metro setenta sale quemada si no se baja.
+        escala = max(0.12, (radio / 2.5) ** 2)
         for pos, energia, tam in (((-1.3, -1.6, 1.5), 900, 3.0),
                                   ((1.7, -0.6, 0.9), 420, 2.5),
                                   ((0.2, 1.8, 1.2), 300, 3.0)):

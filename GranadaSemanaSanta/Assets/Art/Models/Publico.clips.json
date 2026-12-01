@@ -1,0 +1,16 @@
+{
+ "clips": [
+  {
+   "nombre": "Quieto",
+   "inicio": 1,
+   "fin": 61,
+   "bucle": true
+  },
+  {
+   "nombre": "Andar",
+   "inicio": 67,
+   "fin": 93,
+   "bucle": true
+  }
+ ]
+}

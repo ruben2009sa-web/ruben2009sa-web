@@ -3,6 +3,7 @@ using UnityEngine;
 using Granada.Core;
 using Granada.Data;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.Paso
 {
@@ -36,6 +37,25 @@ namespace Granada.Paso
             var sway = new GameObject("Balanceo");
             sway.transform.SetParent(carry.transform, false);
             visual.SwayRoot = sway.transform;
+
+            // Si estan los modelos de Blender, el paso es el modelo real. La
+            // construccion por codigo que sigue queda como respaldo para que el
+            // juego arranque aunque falten los recursos.
+            string nombreModelo = spec.Kind == PasoKind.Palio ? "PasoPalio" : "PasoMisterio";
+            var modelo = ArtLibrary.Instanciar(nombreModelo, sway.transform,
+                                               Vector3.zero, Quaternion.identity,
+                                               cfg.Shadows);
+            if (modelo != null)
+            {
+                float topCanastilla = 0.12f + spec.CanastillaHeight + 0.11f;
+                visual.CandleLights.Add(MakeCandleLight(sway.transform,
+                    new Vector3(0f, topCanastilla + 0.5f, spec.Length * 0.25f), cfg));
+                if (cfg.Tier != QualityTier.Low)
+                    visual.CandleLights.Add(MakeCandleLight(sway.transform,
+                        new Vector3(0f, topCanastilla + 0.4f, -spec.Length * 0.25f), cfg));
+                visual.Height = spec.TotalHeightCarried;
+                return visual;
+            }
 
             float hl = spec.Length * 0.5f;
             float hw = spec.Width * 0.5f;

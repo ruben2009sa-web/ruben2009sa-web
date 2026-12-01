@@ -3,6 +3,7 @@ using UnityEngine;
 using Granada.Core;
 using Granada.Data;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.Paso
 {
@@ -22,6 +23,7 @@ namespace Granada.Paso
             public float Offset;       // small per-man timing offset; nobody is a metronome
             public float Side;         // -1 left file, +1 right file
             public int Trabajadera;
+            public bool EsModelo;      // true si es el modelo de Blender, no las piernas generadas
         }
 
         readonly List<Costalero> _men = new List<Costalero>();
@@ -71,19 +73,35 @@ namespace Granada.Paso
                     man.transform.SetParent(go.transform, false);
                     man.transform.localPosition = new Vector3(x, 0f, z);
 
-                    var body = NewPart("Cuerpo", man.transform, bodyMesh, mats.Cloth, cfg);
-                    body.localPosition = new Vector3(0f, 0.86f, 0f);
-
-                    var left = NewPart("PiernaIzq", man.transform, legMesh, mats.Cloth, cfg);
-                    left.localPosition = new Vector3(-0.11f, 0.86f, 0f);
-                    var right = NewPart("PiernaDer", man.transform, legMesh, mats.Cloth, cfg);
-                    right.localPosition = new Vector3(0.11f, 0.86f, 0f);
+                    // En calidad baja se mantienen las piernas generadas: bajo el
+                    // paso solo se ven los pies, y treinta y seis modelos completos
+                    // ahi debajo no compensan en un movil modesto.
+                    Transform body, left, right;
+                    GameObject modelo = cfg.Tier == QualityTier.Low ? null
+                        : ArtLibrary.Instanciar("Costalero", man.transform, Vector3.zero,
+                                                Quaternion.identity, false);
+                    if (modelo != null)
+                    {
+                        body = modelo.transform;
+                        left = modelo.transform;
+                        right = modelo.transform;
+                    }
+                    else
+                    {
+                        body = NewPart("Cuerpo", man.transform, bodyMesh, mats.Cloth, cfg);
+                        body.localPosition = new Vector3(0f, 0.86f, 0f);
+                        left = NewPart("PiernaIzq", man.transform, legMesh, mats.Cloth, cfg);
+                        left.localPosition = new Vector3(-0.11f, 0.86f, 0f);
+                        right = NewPart("PiernaDer", man.transform, legMesh, mats.Cloth, cfg);
+                        right.localPosition = new Vector3(0.11f, 0.86f, 0f);
+                    }
 
                     group._men.Add(new Costalero
                     {
                         Left = left,
                         Right = right,
                         Body = body,
+                        EsModelo = modelo != null,
                         Offset = rnd.Range(-0.035f, 0.035f),
                         Side = x < 0f ? -1f : 1f,
                         Trabajadera = t
@@ -135,8 +153,11 @@ namespace Granada.Paso
                 float phase = (cycle + man.Offset) * Mathf.PI * 2f;
 
                 float a = Mathf.Sin(phase) * swing;
-                man.Left.localRotation = Quaternion.Euler(a, 0f, 0f);
-                man.Right.localRotation = Quaternion.Euler(-a, 0f, 0f);
+                if (!man.EsModelo)
+                {
+                    man.Left.localRotation = Quaternion.Euler(a, 0f, 0f);
+                    man.Right.localRotation = Quaternion.Euler(-a, 0f, 0f);
+                }
 
                 // Under the paso a costalero rises and falls with every step, and leans
                 // into the turn his trabajadera is being asked to push.
@@ -145,10 +166,18 @@ namespace Granada.Paso
                 if (_igualaTimer > 0f)
                     bob += Mathf.Sin(Time.time * 9f + i) * 0.012f;   // shuffling into place
 
-                float y = 0.86f - carryDrop + bob;
-                man.Body.localPosition = new Vector3(lean, y, 0f);
-                man.Left.localPosition = new Vector3(-0.11f + lean, y, 0f);
-                man.Right.localPosition = new Vector3(0.11f + lean, y, 0f);
+                if (man.EsModelo)
+                {
+                    // el modelo ya apoya en el suelo: solo se mece y se agacha
+                    man.Body.localPosition = new Vector3(lean, -carryDrop + bob, 0f);
+                }
+                else
+                {
+                    float y = 0.86f - carryDrop + bob;
+                    man.Body.localPosition = new Vector3(lean, y, 0f);
+                    man.Left.localPosition = new Vector3(-0.11f + lean, y, 0f);
+                    man.Right.localPosition = new Vector3(0.11f + lean, y, 0f);
+                }
 
                 // On their knees the men are visibly lower and their legs barely swing.
                 man.Body.localRotation = Quaternion.Euler(_paso.OnKnees ? 12f : 4f, 0f, 0f);

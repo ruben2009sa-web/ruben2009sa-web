@@ -4,6 +4,7 @@ using Granada.Core;
 using Granada.Data;
 using Granada.Paso;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.Cortejo
 {
@@ -77,6 +78,27 @@ namespace Granada.Cortejo
 
                     var m = new GameObject("Musico_" + r + "_" + f);
                     m.transform.SetParent(go.transform, false);
+
+                    // El modelo de musico ya trae uniforme, gorra e instrumento.
+                    bool conModelo = ArtLibrary.Instanciar("Musico", m.transform,
+                                                           Vector3.zero, Quaternion.identity,
+                                                           cfg.Shadows) != null;
+                    if (conModelo)
+                    {
+                        band._band.Add(new Musician
+                        {
+                            Root = m.transform,
+                            LeftArm = m.transform,
+                            RightArm = m.transform,
+                            Instrument = inst,
+                            Rank = r,
+                            File = f,
+                            Phase = rnd.Range(0f, 0.08f),
+                            ArriveFrom = arriveFrom + new Vector3(rnd.Range(-5f, 5f), 0f,
+                                                                  rnd.Range(-5f, 5f))
+                        });
+                        continue;
+                    }
 
                     AddRenderer(m, meshes.Body, mats.Cloth, cfg);
 
@@ -189,6 +211,11 @@ namespace Granada.Cortejo
 
         void AnimateInstrument(Musician m, float dt)
         {
+            // Con el modelo completo los "brazos" apuntan al propio raiz: animar
+            // ahi giraria al musico entero. La animacion por huesos llega cuando
+            // Unity tenga sus controladores (ver GranadaArtSetup).
+            if (m.LeftArm == m.Root) return;
+
             bool playing = State == BandState.Tocando;
             float beat = (BeatPhase + m.Phase) * Mathf.PI * 2f;
 

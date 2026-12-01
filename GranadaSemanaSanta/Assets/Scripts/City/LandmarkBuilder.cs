@@ -3,6 +3,7 @@ using UnityEngine;
 using Granada.Core;
 using Granada.Data;
 using Granada.Util;
+using Granada.Art;
 
 namespace Granada.City
 {
@@ -26,7 +27,8 @@ namespace Granada.City
     public static class LandmarkBuilder
     {
         public static ChurchBuild BuildAll(MapData map, Transform parent, MaterialLibrary mats,
-                                           Occupancy occ, out GameObject cathedral)
+                                           Occupancy occ, out GameObject cathedral,
+                                           bool cfg_sombras = true)
         {
             cathedral = null;
             ChurchBuild church = null;
@@ -43,7 +45,8 @@ namespace Granada.City
                         occ.SolidPolygon(land.Points);
                         break;
                     case "san_pedro":
-                        church = BuildChurch(land, map, parent, mats);
+                        church = BuildChurchFromModel(land, map, parent, cfg_sombras);
+                        if (church == null) church = BuildChurch(land, map, parent, mats);
                         // Only the walls are solid: the nave has to stay enterable, and the
                         // portal has to stay open, or the paso could never come out of it.
                         // The opening left in the grid is wider than the carved doorway:
@@ -60,6 +63,45 @@ namespace Granada.City
                 }
             }
             return church;
+        }
+
+        /// <summary>
+        /// Coloca la iglesia modelada en Blender. El modelo se construyo sobre la
+        /// huella real y trae un .placement.json con su centroide en coordenadas
+        /// del mapa y con donde cae su puerta, asi que la salida sigue cuadrando
+        /// con el dintel que mide el juego.
+        /// </summary>
+        static ChurchBuild BuildChurchFromModel(AreaData land, MapData map, Transform parent,
+                                                bool sombras)
+        {
+            var datos = ArtLibrary.Colocacion("IglesiaSanPedro");
+            if (datos == null) return null;
+
+            var centro = datos["centro_mapa_xz"];
+            var puertaLocal = datos["puerta_local_xz"];
+            var normal = datos["puerta_normal_xz"];
+            if (centro == null || puertaLocal == null || normal == null) return null;
+
+            Vector3 origen = new Vector3(centro[0].AsFloat(), 0f, centro[1].AsFloat());
+            var go = ArtLibrary.Instanciar("IglesiaSanPedro", parent, origen,
+                                           Quaternion.identity, sombras);
+            if (go == null) return null;
+
+            var result = new ChurchBuild();
+            result.Root = go;
+            result.DoorWidth = datos["puerta_ancho"] != null ? datos["puerta_ancho"].AsFloat(3.6f) : 3.6f;
+            result.DoorHeight = datos["puerta_alto"] != null ? datos["puerta_alto"].AsFloat(4.35f) : 4.35f;
+            result.DoorPosition = origen + new Vector3(puertaLocal[0].AsFloat(), 0f,
+                                                       puertaLocal[1].AsFloat());
+            result.DoorForward = new Vector3(normal[0].AsFloat(), 0f, normal[1].AsFloat()).normalized;
+            result.DoorRight = Vector3.Cross(Vector3.up, result.DoorForward).normalized;
+            result.InteriorAnchor = result.DoorPosition - result.DoorForward * 9f;
+
+            var mc = go.AddComponent<BoxCollider>();
+            mc.size = new Vector3(1f, 1f, 1f);
+            Debug.Log("[Granada] Iglesia modelada colocada en " + origen +
+                      ", puerta en " + result.DoorPosition);
+            return result;
         }
 
         // ------------------------------------------------------------------ generic massing

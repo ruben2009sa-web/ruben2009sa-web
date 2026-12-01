@@ -374,7 +374,7 @@ def main():
     size = 512 if QUICK else 2048
     gbake.desplegar(iglesia, margen=0.003, angulo=66)
     rutas = gbake.hornear(iglesia, "IglesiaSanPedro",
-                          os.path.join(PROY, "Assets", "Art", "Textures"),
+                          os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
                           size=size, ao_samples=6 if QUICK else 32)
     for k, v in rutas.items():
         print(f"[TEX] {k}: {os.path.basename(v)}")
@@ -389,12 +389,12 @@ def main():
         "puerta_alto": ALTO_PUERTA,
         "alto_muro": ALTO_MURO,
     }
-    destino = os.path.join(PROY, "Assets", "Art", "Models", "IglesiaSanPedro.placement.json")
+    destino = os.path.join(PROY, "Assets", "Resources", "Art", "Models", "IglesiaSanPedro.placement.json")
     json.dump(colocacion, open(destino, "w"), indent=1)
     print("[IGLESIA] colocacion ->", os.path.basename(destino))
 
     gexport.guardar_blend(os.path.join(RAIZ, "blend", "iglesia_san_pedro.blend"))
-    gexport.exportar_fbx([iglesia], os.path.join(PROY, "Assets", "Art", "Models",
+    gexport.exportar_fbx([iglesia], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
                                                  "IglesiaSanPedro.fbx"))
     # La camara se coloca mirando a la portada, que es lo que hay que juzgar.
     ang_portada = math.degrees(math.atan2(normal[0], -normal[1]))
