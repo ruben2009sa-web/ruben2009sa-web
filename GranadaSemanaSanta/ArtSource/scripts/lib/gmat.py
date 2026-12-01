@@ -368,6 +368,126 @@ def piel(name="Piel", tono=(0.80, 0.62, 0.50)):
     return mat
 
 
+def teja(name="Teja", color=(0.44, 0.22, 0.14)):
+    """
+    Teja arabe. El relieve de las canales va al mapa de normales: asi un
+    tejado es un plano con dos triangulos y sigue leyendo como tejado.
+    """
+    mat, nt, bsdf = _new(name)
+    coord, mapping = _tex_coord(nt)
+    mapping.inputs["Scale"].default_value = (1.0, 1.0, 1.0)
+
+    canales = nt.nodes.new("ShaderNodeTexWave")
+    canales.location = (-900, 150)
+    canales.wave_type = 'BANDS'
+    canales.bands_direction = 'X'
+    canales.wave_profile = 'SIN'
+    canales.inputs["Scale"].default_value = 3.2
+    canales.inputs["Distortion"].default_value = 0.6
+    nt.links.new(mapping.outputs["Vector"], canales.inputs["Vector"])
+
+    desgaste = nt.nodes.new("ShaderNodeTexNoise")
+    desgaste.location = (-900, -150)
+    desgaste.inputs["Scale"].default_value = 11.0
+    desgaste.inputs["Detail"].default_value = 7.0
+    nt.links.new(mapping.outputs["Vector"], desgaste.inputs["Vector"])
+
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.location = (-660, 0)
+    mix.data_type = 'FLOAT'
+    mix.inputs[0].default_value = 0.38
+    nt.links.new(canales.outputs["Fac"], mix.inputs[2])
+    nt.links.new(desgaste.outputs["Fac"], mix.inputs[3])
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-440, 0)
+    ramp.color_ramp.elements[0].position = 0.30
+    ramp.color_ramp.elements[0].color = (color[0] * 0.58, color[1] * 0.58, color[2] * 0.62, 1)
+    ramp.color_ramp.elements[1].position = 0.76
+    ramp.color_ramp.elements[1].color = (min(1, color[0] * 1.30), min(1, color[1] * 1.25),
+                                         min(1, color[2] * 1.20), 1)
+    nt.links.new(mix.outputs[0], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    _set(bsdf, "Metallic", 0.0)
+    _set(bsdf, "Roughness", 0.80)
+    _bump(nt, bsdf, canales.outputs["Fac"], strength=1.0, distance=0.05)
+    return mat
+
+
+def hierro(name="Hierro", color=(0.055, 0.055, 0.060)):
+    """Forja de rejas, balcones y faroles."""
+    mat, nt, bsdf = _new(name)
+    coord, mapping = _tex_coord(nt)
+    mapping.inputs["Scale"].default_value = (30.0, 30.0, 30.0)
+    picado = nt.nodes.new("ShaderNodeTexNoise")
+    picado.location = (-800, 0)
+    picado.inputs["Scale"].default_value = 45.0
+    picado.inputs["Detail"].default_value = 6.0
+    nt.links.new(mapping.outputs["Vector"], picado.inputs["Vector"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-520, 0)
+    ramp.color_ramp.elements[0].color = (color[0], color[1], color[2], 1)
+    ramp.color_ramp.elements[1].color = (color[0] * 2.6, color[1] * 2.4, color[2] * 2.2, 1)
+    nt.links.new(picado.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    _set(bsdf, "Metallic", 0.85)
+    _set(bsdf, "Roughness", 0.52)
+    _bump(nt, bsdf, picado.outputs["Fac"], strength=0.18, distance=0.002)
+    return mat
+
+
+def enfoscado(name="Enfoscado", color=(0.84, 0.80, 0.72)):
+    """Revoco encalado de las fachadas de Granada."""
+    mat, nt, bsdf = _new(name)
+    coord, mapping = _tex_coord(nt)
+    mapping.inputs["Scale"].default_value = (1.4, 1.4, 1.4)
+    grano = nt.nodes.new("ShaderNodeTexNoise")
+    grano.location = (-900, 120)
+    grano.inputs["Scale"].default_value = 120.0
+    grano.inputs["Detail"].default_value = 8.0
+    nt.links.new(mapping.outputs["Vector"], grano.inputs["Vector"])
+    manchas = nt.nodes.new("ShaderNodeTexNoise")
+    manchas.location = (-900, -140)
+    manchas.inputs["Scale"].default_value = 3.5
+    manchas.inputs["Detail"].default_value = 5.0
+    nt.links.new(mapping.outputs["Vector"], manchas.inputs["Vector"])
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.location = (-660, 0)
+    mix.data_type = 'FLOAT'
+    mix.inputs[0].default_value = 0.42
+    nt.links.new(manchas.outputs["Fac"], mix.inputs[2])
+    nt.links.new(grano.outputs["Fac"], mix.inputs[3])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-440, 0)
+    ramp.color_ramp.elements[0].position = 0.36
+    ramp.color_ramp.elements[0].color = (color[0] * 0.82, color[1] * 0.82, color[2] * 0.80, 1)
+    ramp.color_ramp.elements[1].position = 0.70
+    ramp.color_ramp.elements[1].color = (min(1, color[0] * 1.08), min(1, color[1] * 1.08),
+                                         min(1, color[2] * 1.06), 1)
+    nt.links.new(mix.outputs[0], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    _set(bsdf, "Metallic", 0.0)
+    _set(bsdf, "Roughness", 0.88)
+    _bump(nt, bsdf, mix.outputs[0], strength=0.30, distance=0.004)
+    return mat
+
+
+def vidrio(name="Vidrio"):
+    """
+    Cristal del guardabrisas. Como todo se hornea a texturas opacas, no se
+    resuelve con transparencia real: se resuelve con un material muy claro,
+    muy pulido y casi sin color, que es como lee un tubo de cristal con una
+    vela dentro a la distancia a la que se ve en el juego.
+    """
+    mat, nt, bsdf = _new(name)
+    _set(bsdf, "Base Color", (0.88, 0.90, 0.92, 1))
+    _set(bsdf, "Metallic", 0.0)
+    _set(bsdf, "Roughness", 0.06)
+    _set(bsdf, "IOR", 1.45)
+    return mat
+
+
 def piedra(name="Piedra", color=(0.74, 0.69, 0.58)):
     """Piedra de las fachadas: arenisca con grano y juntas erosionadas."""
     mat, nt, bsdf = _new(name)

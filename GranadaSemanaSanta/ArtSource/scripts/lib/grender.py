@@ -53,11 +53,12 @@ def preview(objs, ruta, angulo=38.0, elevacion=16.0, size=(900, 1100),
     luces = []
     if nocturno:
         # luz calida baja, como la de la candeleria y los faroles de la calle
+        escala = max(1.0, (radio / 2.5) ** 2)
         for pos, energia, color in (((0.0, radio * 0.6, radio * 0.25), 220, (1.0, 0.62, 0.28)),
                                     ((-radio, -radio, radio * 1.3), 420, (1.0, 0.74, 0.42)),
                                     ((radio * 1.4, -radio * 0.6, radio * 0.9), 160, (0.5, 0.6, 1.0))):
             d = bpy.data.lights.new("P", type='POINT')
-            d.energy = energia
+            d.energy = energia * escala
             d.color = color
             d.shadow_soft_size = 0.35
             o = bpy.data.objects.new("P", d)
@@ -65,11 +66,14 @@ def preview(objs, ruta, angulo=38.0, elevacion=16.0, size=(900, 1100),
             bpy.context.collection.objects.link(o)
             luces.append(o)
     else:
+        # La potencia tiene que crecer con el cuadrado del tamanyo: si no, un
+        # edificio de cincuenta metros sale casi a oscuras.
+        escala = max(1.0, (radio / 2.5) ** 2)
         for pos, energia, tam in (((-1.3, -1.6, 1.5), 900, 3.0),
                                   ((1.7, -0.6, 0.9), 420, 2.5),
                                   ((0.2, 1.8, 1.2), 300, 3.0)):
             d = bpy.data.lights.new("A", type='AREA')
-            d.energy = energia
+            d.energy = energia * escala
             d.size = tam * radio * 0.5
             o = bpy.data.objects.new("A", d)
             o.location = centro + Vector(pos) * radio

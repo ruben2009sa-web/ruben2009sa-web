@@ -205,6 +205,45 @@ def recortar(objetivo, herramienta, aplicar=True):
     return objetivo
 
 
+# ---------------------------------------------------------------- anatomia
+
+def cuerpo_skin(puntos, aristas, radios, name, subdiv=2, suavizado=50):
+    """
+    Genera un cuerpo organico continuo a partir de un esqueleto de aristas.
+
+    Montar una figura con cilindros sueltos deja juntas visibles: se ve un
+    brazo de salchichas. El modificador Skin envuelve el esqueleto en una
+    unica superficie, y la subdivision la suaviza, que es como se construye
+    una malla base de personaje.
+
+    puntos  = [(x, y, z), ...]
+    aristas = [(i, j), ...]
+    radios  = [r, ...] un radio por punto (o (rx, ry) para secciones ovaladas)
+    """
+    obj = nuevo_objeto(name, puntos, [], aristas)
+    _activar(obj)
+    m = obj.modifiers.new("Skin", 'SKIN')
+    m.use_smooth_shade = True
+    m.branch_smoothing = 0.35
+
+    capa = obj.data.skin_vertices[0].data
+    for i, r in enumerate(radios):
+        if isinstance(r, (tuple, list)):
+            capa[i].radius = (r[0], r[1])
+        else:
+            capa[i].radius = (r, r)
+    capa[0].use_root = True
+
+    bpy.ops.object.modifier_apply(modifier="Skin")
+    if subdiv > 0:
+        sub = obj.modifiers.new("Subsurf", 'SUBSURF')
+        sub.levels = subdiv
+        sub.render_levels = subdiv
+        bpy.ops.object.modifier_apply(modifier="Subsurf")
+    suavizar(obj, suavizado)
+    return obj
+
+
 # ---------------------------------------------------------------- acabados
 
 def bisel(obj, ancho=0.004, segmentos=2, angulo=50):
@@ -292,21 +331,87 @@ def clonar(obj, posicion=(0, 0, 0), rotacion=(0, 0, 0), escala=(1, 1, 1), name=N
     return nuevo
 
 
-def unir(objetos, name):
-    objetos = [o for o in objetos if o and o.name in bpy.data.objects]
-    if not objetos:
-        return None
-    if len(objetos) == 1:
-        objetos[0].name = name
-        return objetos[0]
-    bpy.ops.object.select_all(action='DESELECT')
+def unir(objetos, name, borrar=True):
+    """
+    Une objetos en una sola malla.
+
+    No usa `bpy.ops.object.join()`: ese operador libera los objetos absorbidos
+    y resulta inestable con decenas de mallas, hasta el punto de tumbar Blender
+    entero. Aqui se leen los datos de cada malla, se transforman a coordenadas
+    de mundo y se escriben en una malla nueva. Es determinista y no depende del
+    estado de seleccion.
+
+    Se conservan los materiales (remapeando los indices) y el sombreado suave
+    por cara. Las UV no, porque el despliegue se hace despues de unir.
+    """
+    nombres = []
     for o in objetos:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objetos[0]
-    bpy.ops.object.join()
-    res = bpy.context.active_object
-    res.name = name
-    return res
+        if o is None:
+            continue
+        try:
+            n = o.name
+        except (ReferenceError, AttributeError):
+            continue
+        ob = bpy.data.objects.get(n)
+        if ob is not None and ob.type == 'MESH' and len(ob.data.vertices):
+            nombres.append(n)
+    if not nombres:
+        return None
+
+    verts, faces, mat_idx, suaves = [], [], [], []
+    materiales, indice_mat = [], {}
+
+    for n in nombres:
+        ob = bpy.data.objects[n]
+        me = ob.data
+        me.validate(verbose=False)
+        mw = ob.matrix_world
+        base = len(verts)
+
+        remap = []
+        for slot in ob.material_slots:
+            m = slot.material
+            clave = m.name if m else "__sin_material__"
+            if clave not in indice_mat:
+                indice_mat[clave] = len(materiales)
+                materiales.append(m)
+            remap.append(indice_mat[clave])
+        if not remap:
+            if "__sin_material__" not in indice_mat:
+                indice_mat["__sin_material__"] = len(materiales)
+                materiales.append(None)
+            remap = [indice_mat["__sin_material__"]]
+
+        for v in me.vertices:
+            p = mw @ v.co
+            verts.append((p.x, p.y, p.z))
+        for poly in me.polygons:
+            faces.append(tuple(base + i for i in poly.vertices))
+            mat_idx.append(remap[min(poly.material_index, len(remap) - 1)])
+            suaves.append(poly.use_smooth)
+
+    malla = bpy.data.meshes.new(name)
+    malla.from_pydata(verts, [], faces)
+    malla.validate(verbose=False)
+    for m in materiales:
+        malla.materials.append(m)
+    for i, poly in enumerate(malla.polygons):
+        if i < len(mat_idx):
+            poly.material_index = mat_idx[i]
+            poly.use_smooth = suaves[i]
+    malla.update()
+
+    obj = bpy.data.objects.new(name, malla)
+    bpy.context.collection.objects.link(obj)
+
+    if borrar:
+        for n in nombres:
+            ob = bpy.data.objects.get(n)
+            if ob is not None and ob is not obj:
+                bpy.data.objects.remove(ob, do_unlink=True)
+
+    _activar(obj)
+    return obj
 
 
 def aplicar_en(obj):
