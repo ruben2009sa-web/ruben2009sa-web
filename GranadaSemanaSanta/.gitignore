@@ -37,3 +37,7 @@ Thumbs.db
 
 # Datos intermedios de la descarga de OpenStreetMap
 Tools/DatosOSM/osm/
+
+# Copias de seguridad de Blender
+*.blend1
+*.blend2
