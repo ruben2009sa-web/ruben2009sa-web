@@ -1,33 +1,25 @@
-# Activar Unity para poder compilar el APK
+# Compilar el APK: que falta y como hacerlo
 
-Unity esta instalado en este contenedor (`/opt/unity`, version **6000.0.64f1 LTS**)
-con el modulo de Android completo: player, OpenJDK 17, NDK r23b y SDK con
-build-tools 34 y plataforma android-34.
+El APK **no existe todavia**. Unity no abre un proyecto ni compila sin una licencia
+activada, y la licencia va ligada a una cuenta personal.
 
-Lo unico que falta es la **licencia**, y ese paso solo puedes darlo tu, porque va
-ligado a tu cuenta de Unity. No necesito tus credenciales en ningun momento.
+> **Correccion.** Una version anterior de este documento decia que subieras un archivo
+> `.alf` a license.unity3d.com para recibir un `.ulf`. Eso **no sirve** para la licencia
+> gratuita: Unity retiro la activacion manual de Unity Personal. Ese archivo se ha borrado.
 
-## Pasos
+## Camino recomendado: compilarlo en tu ordenador
 
-1. Descarga el archivo **`Unity_v6000.0.64f1.alf`** que esta en esta carpeta.
-2. Entra en **https://license.unity3d.com/manual** e inicia sesion con tu cuenta
-   de Unity (la gratuita *Personal* sirve).
-3. Sube el `.alf`. Elige **Unity Personal Edition** y, cuando pregunte, la opcion
-   de uso no comercial / menos de 100.000 $ de ingresos.
-4. Te devolvera un archivo **`.ulf`** (se llamara algo como
-   `Unity_v6000.x.ulf`). Guardalo.
-5. Pasamelo y lo activo aqui con:
+1. Instala **Unity Hub** (https://unity.com/download) e inicia sesion. La licencia
+   *Personal* es gratuita y se activa desde el propio Hub.
+2. En *Installs*, instala **Unity 6000.0.64f1** con el modulo **Android Build Support**,
+   marcando tambien *OpenJDK* y *Android SDK & NDK Tools*.
+3. *Add project from disk* y elige la carpeta `GranadaSemanaSanta`.
+4. Menu **Granada > Compilar APK de Android**. Prepara modelos, texturas y materiales
+   y deja el APK en `Builds/`.
 
-   ```
-   /opt/unity/Editor/Unity -quit -batchmode -nographics \
-       -manualLicenseFile Unity_v6000.x.ulf -logFile /dev/stdout
-   ```
+Si algo falla, el mensaje de la ventana *Console* es lo que hace falta para arreglarlo.
 
-A partir de ahi puedo abrir el proyecto, importar los modelos, generar los
-prefabs y compilar el APK sin molestarte mas.
+## Con una licencia de pago
 
-## Si prefieres no hacerlo
-
-Tambien vale: me lo dices y te entrego el proyecto completo con todo integrado
-para que lo compiles tu desde el editor con **Granada -> Compilar APK de Android**.
-Es un clic.
+Pro y Enterprise llevan numero de serie y si se pueden activar sin Hub. No escribas el
+numero de serie ni la contrasena en el chat ni en el repositorio.

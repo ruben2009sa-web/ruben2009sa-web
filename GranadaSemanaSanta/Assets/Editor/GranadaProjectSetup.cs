@@ -110,7 +110,8 @@ namespace Granada.EditorTools
                 "Granada/CityVertexColor",
                 "Granada/CityVertexColorMobile",
                 "Granada/EmissiveVertexColor",
-                "Granada/ClothVertexColor"
+                "Granada/ClothVertexColor",
+                "Granada/Incienso"
             };
 
             var graphics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");

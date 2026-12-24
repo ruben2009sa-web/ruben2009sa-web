@@ -217,13 +217,15 @@ def tejado(poly, z, alto, alero=0.55, name="Tejado"):
         else:
             faces.append((i, j, j + n, i + n))
     faces.append(tuple(range(2 * n - 1, n - 1, -1)) if ccw else tuple(range(n, 2 * n)))
+    faces.append(tuple(range(n)) if ccw else tuple(range(n - 1, -1, -1)))     # sofito del alero
     return B.nuevo_objeto(name, verts, faces)
 
 
 # ---------------------------------------------------------------- huecos vestidos
 
 def ventana(ancho, alto, fondo_muro, name, arco=False, reja=True, mt=None,
-            mat_piedra="piedra", mat_hierro="hierro", mat_madera="madera"):
+            mat_piedra="piedra", mat_hierro="hierro", mat_madera="madera",
+            encendida=False, postigos=False):
     """
     Ventana completa: recercado de piedra, carpinteria y reja de forja. El
     hueco en si lo abre quien llama, con `hueco_rect` o `hueco_arco`.
@@ -248,16 +250,18 @@ def ventana(ancho, alto, fondo_muro, name, arco=False, reja=True, mt=None,
         B.asignar_material(marco, mt[mat_piedra])
     partes.append(marco)
 
-    # carpinteria y vidrio al fondo del hueco
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    hoja = bpy.context.active_object
-    hoja.name = name + "_hoja"
-    hoja.scale = (ancho - 0.05, 0.035, alto - 0.05)
-    hoja.location = (0, -fondo_muro * 0.5 + 0.10, alto * 0.5)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    if mt:
-        B.asignar_material(hoja, mt[mat_madera])
-    partes.append(hoja)
+    # cristal, bastidor con cuarterones y, si `postigos`, contraventanas abiertas
+    y = -fondo_muro * 0.5 + 0.10
+    def caja(sc, loc, m, rot=0.0):
+        bpy.ops.mesh.primitive_cube_add(size=1); c = bpy.context.active_object
+        c.scale = sc; c.location = loc; c.rotation_euler = (0, 0, rot); B.aplicar_en(c)
+        if mt: B.asignar_material(c, mt[m])
+        partes.append(c)
+    caja((ancho, 0.02, alto), (0, y + .02, alto * .5), "ventana_luz" if (mt and encendida and "ventana_luz" in mt) else "cristal")
+    for x in (-ancho * .5 + .035, 0, ancho * .5 - .035): caja((.06, .05, alto), (x, y, alto * .5), mat_madera)
+    for z in (.035, alto * .36, alto * .70, alto - .035): caja((ancho, .045, .045), (0, y, z), mat_madera)
+    if postigos:
+        for s in (-1, 1): caja((ancho * .48, .035, alto - .02), (s * (ancho * .5 + .13 + ancho * .22), -fondo_muro * .5 - .13, alto * .5), "postigo", s * -.10)
 
     if reja:
         # Los barrotes verticales ya salen verticales: el cilindro de Blender
@@ -302,16 +306,17 @@ def portada(ancho_puerta, alto_puerta, fondo_muro, name, mt,
     y = -fondo_muro * 0.5 - 0.10
     hw = ancho_puerta * 0.5
 
-    # basamento
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    base = bpy.context.active_object
-    base.name = name + "_basamento"
-    base.scale = (ancho_puerta + 3.40, 0.26, 0.42)
-    base.location = (0, y, 0.21)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.bisel(base, 0.02, 1)
-    B.asignar_material(base, mt[mat_piedra])
-    partes.append(base)
+    # basamento, partido: en medio tiene que pasar el paso
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        base = bpy.context.active_object
+        base.name = f"{name}_basamento_{sx}"
+        base.scale = (1.35, 0.42, 0.62)
+        base.location = (sx * (hw + 0.72), y, 0.31)
+        bpy.ops.object.transform_apply(scale=True, location=True)
+        B.bisel(base, 0.02, 1)
+        B.asignar_material(base, mt[mat_piedra])
+        partes.append(base)
 
     # pilastras
     for sx in (-1, 1):
@@ -374,44 +379,26 @@ def portada(ancho_puerta, alto_puerta, fondo_muro, name, mt,
     B.asignar_material(horn, mt[mat_piedra])
     partes.append(horn)
 
-    # arquivolta de medio punto sobre el hueco
-    arq = hueco_arco(ancho_puerta + 0.80, alto_puerta + 0.62, 0.34, name + "_arquivolta")
-    arq.location = (0, y + 0.04, 0.0)
-    bpy.ops.object.transform_apply(location=True)
-    interior = hueco_arco(ancho_puerta, alto_puerta + 0.18, 0.8, name + "_arqint")
-    interior.location = (0, y + 0.04, 0.0)
-    bpy.ops.object.transform_apply(location=True)
-    B.recortar(arq, interior)
-    B.bisel(arq, 0.018, 2)
-    B.asignar_material(arq, mt[mat_piedra])
-    partes.append(arq)
+    # moldura del hueco: adintelada, porque un arco estrecharia el paso del palio
+    for sc, loc in (((.24, .16, alto_puerta), (-hw - .12, y + .02, alto_puerta * .5)), ((.24, .16, alto_puerta), (hw + .12, y + .02, alto_puerta * .5)),
+                    ((ancho_puerta + .72, .20, .30), (0, y, alto_puerta + .15))):
+        bpy.ops.mesh.primitive_cube_add(size=1); m = bpy.context.active_object
+        m.scale = sc; m.location = loc; B.aplicar_en(m); B.bisel(m, .02, 2); B.asignar_material(m, mt[mat_piedra]); partes.append(m)
 
-    # hoja de la puerta
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    puerta = bpy.context.active_object
-    puerta.name = name + "_hoja"
-    puerta.scale = (ancho_puerta - 0.08, 0.09, alto_puerta - 0.06)
-    puerta.location = (0, -fondo_muro * 0.5 + 0.22, (alto_puerta - 0.06) * 0.5)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.asignar_material(puerta, mt[mat_madera])
-    partes.append(puerta)
-
-    # clavos y cuarterones de la hoja
-    clavos = []
-    for fila in range(5):
-        for col in range(4):
-            x = (col + 0.5) / 4 * (ancho_puerta - 0.4) - (ancho_puerta - 0.4) * 0.5
-            z = 0.45 + fila * (alto_puerta - 1.0) / 4.0
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=6, ring_count=4, radius=0.035)
-            c = bpy.context.active_object
-            c.scale = (1.0, 0.55, 1.0)
-            c.location = (x, -fondo_muro * 0.5 + 0.16, z)
-            bpy.ops.object.select_all(action='DESELECT')
-            c.select_set(True)
-            bpy.context.view_layer.objects.active = c
-            bpy.ops.object.transform_apply(scale=True, location=True)
-            clavos.append(c)
-    cl = B.unir(clavos, name + "_clavos")
-    B.asignar_material(cl, mt["hierro"])
-    partes.append(cl)
+    # hojas de la puerta, abiertas de par en par hacia la nave, con cuarterones y clavos
+    for sx in (-1, 1):
+        x, yy = sx * (hw + .06), fondo_muro * .5 + .05
+        def tabla(sc, loc, m, b=.01):
+            bpy.ops.mesh.primitive_cube_add(size=1); c = bpy.context.active_object
+            c.scale = sc; c.location = loc; B.aplicar_en(c); B.bisel(c, b, 1); B.asignar_material(c, mt[m]); partes.append(c)
+        L = hw - .05
+        tabla((.09, L, alto_puerta - .06), (x, yy + L * .5, alto_puerta * .5), mat_madera)
+        for f in range(6):
+            for c in range(2): tabla((.05, L * .38, .50), (x - sx * .06, yy + L * (.27 + .46 * c), .45 + f * .68), mat_madera, .02)
+        cl = []
+        for f in range(7):
+            for c in range(5):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=6, ring_count=4, radius=.028, location=(x - sx * .055, yy + L * (.06 + .22 * c), .12 + f * .68))
+                cl.append(bpy.context.active_object)
+        g = B.unir(cl, f"{name}_clavos_{sx}"); B.asignar_material(g, mt["hierro"]); partes.append(g)
     return partes

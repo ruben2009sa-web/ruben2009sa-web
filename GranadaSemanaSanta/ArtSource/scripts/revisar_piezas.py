@@ -30,5 +30,9 @@ for pieza in piezas:
     zs = [(o.matrix_world @ Vector(c)).z for o in objs for c in o.bound_box]
     print(f"[{pieza}] {len(objs)} objetos  Z[{min(zs):.2f}, {max(zs):.2f}]")
     salida = os.path.join(RAIZ, "previews", "piezas", f"{modulo}_{pieza}.png")
-    grender.preview(objs, salida, angulo=30, elevacion=10, size=(700, 800), samples=24)
+    if os.environ.get("CERCA"):      # CERCA="x,y,z,radio" encuadra un detalle
+        x, y, z, r = map(float, os.environ["CERCA"].split(","))
+        bpy.ops.mesh.primitive_cube_add(size=2 * r / 1.732, location=(x, y, z)); c = bpy.context.active_object; c.hide_render = True
+        grender.preview([c], salida, angulo=float(os.environ.get("ANG", 20)), elevacion=6, size=(700, 800), samples=64); continue
+    grender.preview(objs, salida, angulo=30, elevacion=10, size=(700, 800), samples=48)
     print("   ->", salida)

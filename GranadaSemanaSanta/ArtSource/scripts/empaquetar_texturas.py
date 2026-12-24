@@ -17,6 +17,7 @@ TEX = os.path.join(PROY, "Assets", "Resources", "Art", "Textures")
 if len(sys.argv) > 1:
     TEX = sys.argv[1]
 
+CRUDAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "texturas", "mapas")
 hechos = 0
 for archivo in sorted(os.listdir(TEX)):
     if not archivo.endswith("_Metallic.png"):
@@ -37,6 +38,11 @@ for archivo in sorted(os.listdir(TEX)):
     salida = Image.merge("RGBA", (met, vacio, vacio, suav))
     destino = os.path.join(TEX, base + "_MetallicSmoothness.png")
     salida.save(destino)
+    # Unity solo lee el mapa empaquetado, y todo lo que hay en Resources acaba en el APK:
+    # los dos originales se guardan con las fuentes.
+    os.makedirs(CRUDAS, exist_ok=True)
+    for p in (met_p, rug_p):
+        os.replace(p, os.path.join(CRUDAS, os.path.basename(p)))
     print(f"  {base}: {met.size[0]}x{met.size[1]} -> {os.path.basename(destino)}")
     hechos += 1
 

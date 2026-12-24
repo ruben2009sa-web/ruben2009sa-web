@@ -99,6 +99,20 @@ namespace Granada.Art
             caja.transform.localRotation = rotacionLocal;
             var go = Object.Instantiate(prefab, caja.transform, false);
 
+            // Los FBX con piezas _LOD0 y _LOD1 llegan con su LODGroup ya montado por Unity;
+            // solo se ajusta a que distancia cambia y cuando deja de dibujarse.
+            var lod = go.GetComponentInChildren<LODGroup>();
+            if (lod != null)
+            {
+                var niveles = lod.GetLODs();
+                if (niveles.Length > 1)
+                {
+                    niveles[0].screenRelativeTransitionHeight = 0.35f;
+                    niveles[1].screenRelativeTransitionHeight = 0.015f;
+                    lod.SetLODs(niveles);
+                }
+            }
+
             var mat = Material(nombre);
             var rs = go.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < rs.Length; i++)

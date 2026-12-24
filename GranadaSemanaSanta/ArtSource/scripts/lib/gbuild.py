@@ -84,7 +84,7 @@ def moldura_rectangular(perfil, ancho, fondo, name, radio_esquina=0.0):
             sz = 1 if cz > 0 else -1
             base = math.atan2(sz, sx)
             for s in range(pasos + 1):
-                a = base - math.pi / 4 + (s / pasos) * (math.pi / 2)
+                a = base + math.pi / 4 - (s / pasos) * (math.pi / 2)   # el recorrido es horario
                 recorrido.append((cx - sx * radio_esquina + math.cos(a) * radio_esquina,
                                   cz - sz * radio_esquina + math.sin(a) * radio_esquina))
     else:
@@ -194,6 +194,11 @@ def panel_calado(ancho, alto, grosor, name, filas=3, columnas=6,
 
 
 def recortar(objetivo, herramienta, aplicar=True):
+    # Con las normales del reves la booleana deja las caras del hueco mirando hacia dentro.
+    for o in (objetivo, herramienta):
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
     _activar(objetivo)
     b = objetivo.modifiers.new("Bool", 'BOOLEAN')
     b.object = herramienta
@@ -344,6 +349,8 @@ def unir(objetos, name, borrar=True):
     Se conservan los materiales (remapeando los indices) y el sombreado suave
     por cara. Las UV no, porque el despliegue se hace despues de unir.
     """
+    # Sin esto matrix_world no refleja una location recien asignada desde Python.
+    bpy.context.view_layer.update()
     nombres = []
     for o in objetos:
         if o is None:
@@ -437,3 +444,40 @@ def asignar_material(obj, mat):
 
 def contar(obj):
     return len(obj.data.vertices), len(obj.data.polygons)
+
+
+def orientar(obj):
+    """
+    Pone hacia fuera las caras de cada pieza suelta. Unity no dibuja las caras traseras:
+    una pared del reves es un agujero. Blender la pinta igual y el fallo no se ve.
+    El signo sale del volumen respecto al centro de la pieza, asi que tambien vale para
+    molduras y tejados, que son superficies abiertas.
+    """
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    vistas, giradas, total = set(), 0, 0
+    for f0 in bm.faces:
+        if f0 in vistas:
+            continue
+        pila, isla = [f0], []
+        vistas.add(f0)
+        while pila:
+            f = pila.pop(); isla.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in vistas:
+                        vistas.add(g); pila.append(g)
+        total += 1
+        antes = isla[0].normal.copy()
+        bmesh.ops.recalc_face_normals(bm, faces=isla)
+        area = sum(f.calc_area() for f in isla)
+        if area < 1e-12:
+            continue
+        cen = sum((f.calc_center_median() * f.calc_area() for f in isla), Vector()) / area
+        vol = sum((f.calc_center_median() - cen).dot(f.normal) * f.calc_area() for f in isla)
+        if vol < 0:
+            bmesh.ops.reverse_faces(bm, faces=isla)
+        if antes.dot(isla[0].normal) < 0:
+            giradas += 1
+    bm.to_mesh(obj.data); bm.free()
+    print(f"[NORMALES] {obj.name}: {giradas} de {total} piezas estaban del reves")

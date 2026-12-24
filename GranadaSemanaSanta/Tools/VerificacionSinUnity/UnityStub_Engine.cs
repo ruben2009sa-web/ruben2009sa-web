@@ -589,16 +589,44 @@ namespace UnityEngine
         public EmissionModule emission { get { return new EmissionModule(); } }
         public struct MainModule
         {
-            public float startLifetime { set { } }
-            public float startSpeed { set { } }
-            public float startSize { set { } }
+            public MinMaxCurve startLifetime { set { } }
+            public MinMaxCurve startSpeed { set { } }
+            public MinMaxCurve startSize { set { } }
+            public MinMaxCurve startRotation { set { } }
+            public ParticleSystemSimulationSpace simulationSpace { set { } }
             public Color startColor { set { } }
             public int maxParticles { set { } }
             public float duration { set { } }
             public bool loop { set { } }
         }
-        public struct EmissionModule { public float rateOverTime { set { } } public bool enabled { set { } } }
+        public struct EmissionModule { public MinMaxCurve rateOverTime { set { } } public bool enabled { set { } } }
+        public struct MinMaxCurve
+        {
+            public MinMaxCurve(float a, float b) { }
+            public MinMaxCurve(float k, AnimationCurve c) { }
+            public static implicit operator MinMaxCurve(float v) { return new MinMaxCurve(); }
+        }
+        public struct MinMaxGradient { public static implicit operator MinMaxGradient(Gradient g) { return new MinMaxGradient(); } }
+        public struct ShapeModule { public ParticleSystemShapeType shapeType { set { } } public float radius { set { } } }
+        public struct ForceOverLifetimeModule
+        {
+            public bool enabled { set { } } public ParticleSystemSimulationSpace space { set { } }
+            public MinMaxCurve x { set { } } public MinMaxCurve y { set { } } public MinMaxCurve z { set { } }
+        }
+        public struct SizeOverLifetimeModule { public bool enabled { set { } } public MinMaxCurve size { set { } } }
+        public struct ColorOverLifetimeModule { public bool enabled { set { } } public MinMaxGradient color { set { } } }
+        public ShapeModule shape { get { return new ShapeModule(); } }
+        public ForceOverLifetimeModule forceOverLifetime { get { return new ForceOverLifetimeModule(); } }
+        public SizeOverLifetimeModule sizeOverLifetime { get { return new SizeOverLifetimeModule(); } }
+        public ColorOverLifetimeModule colorOverLifetime { get { return new ColorOverLifetimeModule(); } }
     }
+    public enum ParticleSystemSimulationSpace { Local, World, Custom }
+    public enum ParticleSystemShapeType { Sphere }
+    public class Gradient { public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) { } }
+    public struct GradientColorKey { public GradientColorKey(Color c, float t) { } }
+    public struct GradientAlphaKey { public GradientAlphaKey(float a, float t) { } }
+    public struct LOD { public float screenRelativeTransitionHeight; }
+    public class LODGroup : Component { public LOD[] GetLODs() { return new LOD[0]; } public void SetLODs(LOD[] l) { } }
 
     public class ParticleSystemRenderer : Renderer { }
 

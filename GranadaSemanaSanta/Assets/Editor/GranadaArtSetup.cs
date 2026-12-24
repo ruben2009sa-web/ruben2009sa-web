@@ -20,6 +20,7 @@ namespace Granada.EditorTools
         static readonly string[] Personajes =
         {
             "Nazareno", "Costalero", "MusicoCorneta", "MusicoTambor",
+            "CruzDeGuia", "Estandarte", "Acolito", "Monaguillo", "Presidencia", "Capataz",
             "Publico1", "Publico2", "Publico3", "Publico4"
         };
 

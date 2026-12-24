@@ -20,12 +20,14 @@ PROY = os.path.dirname(RAIZ)
 
 import gbuild as B
 import gmat as M
+import gmat3 as M3
 import garq as A
 import gbake
 import gexport
 import grender
 
 QUICK = "--quick" in sys.argv
+VER = "--ver" in sys.argv      # solo vistas previas
 
 ANCHO_PUERTA = 3.60
 ALTO_PUERTA  = 4.35
@@ -36,6 +38,7 @@ ALTO_ZOCALO  = 0.85
 
 def mats():
     return {
+        "cristal": M3.liso("CristalV", (.018, .024, .035), .08), "ventana_luz": M3.liso("CristalLuz", (.80, .52, .24), .3, 0, (.62, .33, .10)),
         "piedra":    M.piedra("PiedraIglesia", color=(0.76, 0.71, 0.59)),
         "enfoscado": M.enfoscado("EnfoscadoIglesia", color=(0.82, 0.78, 0.69)),
         "teja":      M.teja(),
@@ -123,14 +126,15 @@ def muros(mt, poly):
     partes.append(exterior)
 
     # suelo de la nave
-    suelo = A.prisma(A.offset_poligono(poly, -GROSOR_MURO + 0.04), 0.0, 0.46,
+    suelo = A.prisma(A.offset_poligono(poly, -GROSOR_MURO + 0.04), -0.30, 0.02,
                      "SueloNave", tapa=True, suelo=True)
     B.asignar_material(suelo, mt["suelo"])
     partes.append(suelo)
 
     # zocalo de piedra
-    zoc = A.moldura_poligono(poly, [(0.0, 0.0), (0.14, 0.0), (0.14, ALTO_ZOCALO),
-                                    (0.05, ALTO_ZOCALO + 0.10), (0.0, ALTO_ZOCALO + 0.12)],
+    zoc = A.moldura_poligono(poly, [(0.0, 0.0), (0.10, 0.0), (0.10, ALTO_ZOCALO),
+                                    (0.05, ALTO_ZOCALO + 0.10), (0.0, ALTO_ZOCALO + 0.12),
+                                    (0.0, 0.0)],      # cerrado: se corta con una booleana
                              0.0, "Zocalo")
     B.asignar_material(zoc, mt["piedra"])
     partes.append(zoc)
@@ -191,17 +195,17 @@ def abrir_ventanas(mt, muro, poly, borde_puerta, centro_puerta=None, libre=6.5):
                 B.recortar(muro, h)
 
                 vent = A.ventana(ancho, alto, GROSOR_MURO, f"V_{i}_{k}_{nivel}",
-                                 arco=arco, reja=(nivel == 0), mt=mt)
+                                 arco=arco, reja=(nivel == 0), mt=mt, encendida=(nivel == 1 and k % 2 == 0))
                 grupo = B.unir(vent, f"Ventana_{i}_{k}_{nivel}")
-                grupo.rotation_euler = (0, 0, rot)
-                grupo.location = (px + nx * (GROSOR_MURO * 0.5 - 0.02),
-                                  py + ny * (GROSOR_MURO * 0.5 - 0.02), z)
+                # la pieza mira a -Y con el muro centrado en y=0; la huella es la cara exterior
+                grupo.rotation_euler = (0, 0, rot + math.pi)
+                grupo.location = (px - nx * GROSOR_MURO * 0.5, py - ny * GROSOR_MURO * 0.5, z)
                 B.aplicar_en(grupo)
                 extras.append(grupo)
     return extras
 
 
-def abrir_puerta(mt, muro, centro, normal, direccion):
+def abrir_puerta(mt, muro, centro, normal, direccion, zocalo=None):
     """Abre el hueco de la portada y la viste."""
     rot = math.atan2(normal[1], normal[0]) - math.pi * 0.5
     h = A.hueco_rect(ANCHO_PUERTA, ALTO_PUERTA, GROSOR_MURO * 3.2, "HuecoPuerta")
@@ -210,33 +214,19 @@ def abrir_puerta(mt, muro, centro, normal, direccion):
     h.rotation_euler = (0, 0, rot)
     h.location = (centro[0], centro[1], 0.0)
     B.aplicar_en(h)
+    if zocalo is not None:      # el zocalo corria por delante del hueco
+        z = B.clonar(h, tuple(h.location), tuple(h.rotation_euler)); B.recortar(zocalo, z)
     B.recortar(muro, h)
 
     piezas = A.portada(ANCHO_PUERTA, ALTO_PUERTA, GROSOR_MURO, "Portada", mt)
     grupo = B.unir(piezas, "Portada")
-    grupo.rotation_euler = (0, 0, rot)
-    grupo.location = (centro[0] + normal[0] * (GROSOR_MURO * 0.5),
-                      centro[1] + normal[1] * (GROSOR_MURO * 0.5), 0.0)
+    grupo.rotation_euler = (0, 0, rot + math.pi)
+    grupo.location = (centro[0] - normal[0] * GROSOR_MURO * 0.5,
+                      centro[1] - normal[1] * GROSOR_MURO * 0.5, 0.0)
     B.aplicar_en(grupo)
 
-    # gradas de acceso
-    gradas = []
-    for s in range(3):
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        g = bpy.context.active_object
-        g.scale = (ANCHO_PUERTA + 2.4 - s * 0.3, 0.44, 0.16)
-        g.location = (centro[0] + normal[0] * (GROSOR_MURO * 0.5 + 0.30 + s * 0.42),
-                      centro[1] + normal[1] * (GROSOR_MURO * 0.5 + 0.30 + s * 0.42),
-                      0.24 - s * 0.08)
-        g.rotation_euler = (0, 0, rot)
-        bpy.ops.object.select_all(action='DESELECT')
-        g.select_set(True)
-        bpy.context.view_layer.objects.active = g
-        bpy.ops.object.transform_apply(scale=True, rotation=True, location=True)
-        gradas.append(g)
-    gr = B.unir(gradas, "Gradas")
-    B.asignar_material(gr, mt["piedra"])
-    return [grupo, gr]
+    # sin gradas: los dias de salida se cubren con una rampa a ras de calle
+    return [grupo]
 
 
 def torre(mt, poly, centro_puerta, normal, direccion=None, largo_lado=0.0):
@@ -355,7 +345,8 @@ def main():
 
     partes, muro = muros(mt, poly)
     partes += abrir_ventanas(mt, muro, poly, idx, centro_puerta)
-    partes += abrir_puerta(mt, muro, centro_puerta, normal, direccion)
+    partes += abrir_puerta(mt, muro, centro_puerta, normal, direccion,
+                           next(o for o in partes if o.name.startswith("Zocalo")))
 
     partes += sillares(mt, poly)
 
@@ -366,41 +357,47 @@ def main():
     partes += torre(mt, poly, centro_puerta, normal, direccion, largo)
 
     iglesia = B.unir(partes, "IglesiaSanPedro")
+    B.orientar(iglesia)
     info = gexport.informe(iglesia)
     alto = max((iglesia.matrix_world @ Vector(c)).z for c in iglesia.bound_box)
     print(f"[IGLESIA] {info['triangulos']} triangulos, {info['vertices']} vertices, "
           f"altura {alto:.1f} m")
 
-    size = 512 if QUICK else 2048
-    gbake.desplegar(iglesia, margen=0.003, angulo=66)
-    rutas = gbake.hornear(iglesia, "IglesiaSanPedro",
-                          os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
-                          size=size, ao_samples=6 if QUICK else 32)
-    for k, v in rutas.items():
-        print(f"[TEX] {k}: {os.path.basename(v)}")
+    if not VER:
+        size = 512 if QUICK else 2048
+        gbake.desplegar(iglesia, margen=0.003, angulo=66)
+        rutas = gbake.hornear(iglesia, "IglesiaSanPedro",
+                              os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
+                              size=size, ao_samples=6 if QUICK else 32)
+        for k, v in rutas.items():
+            print(f"[TEX] {k}: {os.path.basename(v)}")
 
-    # Datos de colocacion para Unity: donde va el edificio y donde esta su puerta
-    colocacion = {
-        "modelo": "IglesiaSanPedro.fbx",
-        "centro_mapa_xz": [round(centro_mapa[0], 3), round(centro_mapa[1], 3)],
-        "puerta_local_xz": [round(centro_puerta[0], 3), round(centro_puerta[1], 3)],
-        "puerta_normal_xz": [round(normal[0], 4), round(normal[1], 4)],
-        "puerta_ancho": ANCHO_PUERTA,
-        "puerta_alto": ALTO_PUERTA,
-        "alto_muro": ALTO_MURO,
-    }
-    destino = os.path.join(PROY, "Assets", "Resources", "Art", "Models", "IglesiaSanPedro.placement.json")
-    json.dump(colocacion, open(destino, "w"), indent=1)
-    print("[IGLESIA] colocacion ->", os.path.basename(destino))
+        # Datos de colocacion para Unity: donde va el edificio y donde esta su puerta
+        colocacion = {
+            "modelo": "IglesiaSanPedro.fbx",
+            "centro_mapa_xz": [round(centro_mapa[0], 3), round(centro_mapa[1], 3)],
+            "puerta_local_xz": [round(centro_puerta[0], 3), round(centro_puerta[1], 3)],
+            "puerta_normal_xz": [round(normal[0], 4), round(normal[1], 4)],
+            "puerta_ancho": ANCHO_PUERTA,
+            "puerta_alto": ALTO_PUERTA,
+            "alto_muro": ALTO_MURO,
+        }
+        destino = os.path.join(PROY, "Assets", "Resources", "Art", "Models", "IglesiaSanPedro.placement.json")
+        json.dump(colocacion, open(destino, "w"), indent=1)
+        print("[IGLESIA] colocacion ->", os.path.basename(destino))
 
-    gexport.guardar_blend(os.path.join(RAIZ, "blend", "iglesia_san_pedro.blend"))
-    gexport.exportar_fbx([iglesia], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
-                                                 "IglesiaSanPedro.fbx"))
+        gexport.guardar_blend(os.path.join(RAIZ, "blend", "iglesia_san_pedro.blend"))
+        gexport.exportar_fbx(gexport.con_lod(iglesia, "IglesiaSanPedro"), os.path.join(PROY, "Assets", "Resources", "Art", "Models",
+                                                     "IglesiaSanPedro.fbx"))
     # La camara se coloca mirando a la portada, que es lo que hay que juzgar.
     ang_portada = math.degrees(math.atan2(normal[0], -normal[1]))
     grender.preview([iglesia], os.path.join(RAIZ, "previews", "iglesia_portada.png"),
                     angulo=ang_portada + 24, elevacion=11, size=(1000, 820),
                     samples=10 if QUICK else 36)
+    bpy.ops.mesh.primitive_cube_add(size=5, location=(centro_puerta[0], centro_puerta[1], 2.9))
+    cerca = bpy.context.active_object; cerca.hide_render = True
+    grender.preview([cerca], os.path.join(RAIZ, "previews", "iglesia_puerta_cerca.png"),
+                    angulo=ang_portada + 20, elevacion=4, size=(800, 820), samples=36)
     grender.preview([iglesia], os.path.join(RAIZ, "previews", "iglesia_noche.png"),
                     angulo=ang_portada + 8, elevacion=6, size=(1000, 820),
                     samples=10 if QUICK else 44, nocturno=True)

@@ -18,11 +18,17 @@ PROY = os.path.dirname(RAIZ)                                          # GranadaS
 
 import gbuild as B
 import gmat as M
+import gmat3 as M3
+import gfigura as G
+import gpaso as P
+from gfigura import V, S
+from mathutils import Matrix, Euler
 import gbake
 import gexport
 import grender
 
 QUICK = "--quick" in sys.argv
+VER = "--ver" in sys.argv      # solo vistas previas, sin hornear
 
 # ----------------------------------------------------------------- medidas
 # IMPORTANTE: el FRENTE del paso es -Y en Blender (donde va el llamador).
@@ -41,216 +47,15 @@ HW, HL = ANCHO * 0.5, LARGO * 0.5
 
 def mats():
     return {
-        "oro":        M.pan_de_oro(),
-        "plata":      M.plata(),
-        "terciopelo": M.terciopelo(color=(0.24, 0.03, 0.06)),
-        "bordado":    M.bordado(fondo=(0.20, 0.02, 0.05)),
-        "madera":     M.madera(),
-        "cera":       M.cera(),
-        "flor":       M.flor(),
-        "hoja":       M.hoja(),
-        "piel":       M.piel(),
-        "saya":       M.bordado("Saya", fondo=(0.62, 0.58, 0.48)),
+        "oro": M3.oro(), "plata": M3.plata(), "platatalla": M3.plata("PlataTalla", .30), "mesa": M3.plata("Mesa", .42),
+        "terciopelo": M3.terciopelo("Terciopelo", (.115, .008, .022)), "bordado": M3.bordado("Bordado", (.115, .008, .022), .46),
+        "manto": M3.bordado("Manto", (.020, .024, .105), .52), "saya": M3.bordado("Saya", (.60, .55, .44), .34),
+        "encaje": M3.tejido("Encaje", (.78, .75, .68), .8, .003), "madera": M.madera(), "cera": M3.liso("Cera", (.82, .73, .55), .4),
+        "llama": M3.llama(), "flor": M3.tejido("Flor", (.80, .78, .72), .7, .002), "hoja": M3.tejido("Hoja", (.05, .11, .035), .6, .003),
     }
 
 
 # ----------------------------------------------------------------- partes
-
-def parihuela(mt):
-    partes = []
-    # tablero
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    tabla = bpy.context.active_object
-    tabla.name = "Parihuela"
-    tabla.scale = (ANCHO - 0.10, LARGO - 0.10, Z_PARIHUELA)
-    tabla.location = (0, 0, Z_PARIHUELA * 0.5)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.bisel(tabla, 0.008, 2)
-    B.asignar_material(tabla, mt["madera"])
-    partes.append(tabla)
-
-    # trabajaderas: las que cargan los costaleros
-    for i in range(6):
-        y = -HL + 0.42 + i * ((LARGO - 0.84) / 5.0)
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        t = bpy.context.active_object
-        t.name = f"Trabajadera_{i}"
-        t.scale = (ANCHO + 0.04, 0.075, 0.075)
-        t.location = (0, y, -0.03)
-        bpy.ops.object.transform_apply(scale=True, location=True)
-        B.bisel(t, 0.006, 1)
-        B.asignar_material(t, mt["madera"])
-        partes.append(t)
-    return partes
-
-
-def respiraderos(mt):
-    """Los respiraderos van calados de verdad: se ve la luz a traves."""
-    partes = []
-    alto = 0.30
-    z0 = 0.13
-    grosor = 0.022
-
-    for lado in range(4):
-        largo_panel = (ANCHO - 0.14) if lado < 2 else (LARGO - 0.14)
-        panel = B.panel_calado(largo_panel, alto, grosor, f"Respiradero_{lado}",
-                               filas=1, columnas=max(8, int(largo_panel / 0.155)),
-                               forma='GOTICO', margen=0.026)
-        B.bisel(panel, 0.003, 1)
-        if lado == 0:
-            panel.location = (0, -HL + 0.05, z0 + alto * 0.5)
-        elif lado == 1:
-            panel.location = (0, HL - 0.05, z0 + alto * 0.5)
-        elif lado == 2:
-            panel.rotation_euler = (0, 0, math.radians(90))
-            panel.location = (-HW + 0.05, 0, z0 + alto * 0.5)
-        else:
-            panel.rotation_euler = (0, 0, math.radians(90))
-            panel.location = (HW - 0.05, 0, z0 + alto * 0.5)
-        bpy.ops.object.transform_apply(rotation=True, location=True)
-        B.asignar_material(panel, mt["plata"])
-        partes.append(panel)
-
-    # molduras de remate, arriba y abajo
-    perfil_alto = [(0.0, 0.0), (0.030, 0.012), (0.038, 0.030), (0.030, 0.048), (0.0, 0.058)]
-    for z, nombre in ((z0 - 0.01, "MolduraBaja"), (z0 + alto - 0.046, "MolduraAlta")):
-        m = B.moldura_rectangular(perfil_alto, ANCHO - 0.10, LARGO - 0.10, nombre,
-                                  radio_esquina=0.05)
-        m.location = (0, 0, z)
-        bpy.ops.object.transform_apply(location=True)
-        B.suavizar(m, 40)
-        B.asignar_material(m, mt["oro"])
-        partes.append(m)
-    return partes
-
-
-def maniguetas(mt):
-    """Las asas por las que se mueve el paso a mano."""
-    perfil = [(0.000, 0.00), (0.030, 0.00), (0.034, 0.04), (0.022, 0.09),
-              (0.030, 0.15), (0.034, 0.20), (0.022, 0.25), (0.000, 0.27)]
-    base = B.torno(perfil, "Manigueta", segmentos=12)
-    B.suavizar(base, 45)
-    partes = []
-    for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
-        m = B.clonar(base, name=f"Manigueta_{i}")
-        m.rotation_euler = (math.radians(90), 0, 0) if abs(sy) else (0, 0, 0)
-        m.location = (sx * (HW - 0.06), sy * (HL - 0.30), 0.30)
-        m.rotation_euler = (0, math.radians(90 * sx), 0)
-        bpy.ops.object.select_all(action='DESELECT')
-        m.select_set(True)
-        bpy.context.view_layer.objects.active = m
-        bpy.ops.object.transform_apply(rotation=True, location=True)
-        B.asignar_material(m, mt["plata"])
-        partes.append(m)
-    bpy.data.objects.remove(base, do_unlink=True)
-    return partes
-
-
-def llamador(mt):
-    """El llamador: con el pide el capataz la levanta."""
-    perfil = [(0.0, 0.0), (0.055, 0.0), (0.060, 0.018), (0.042, 0.030),
-              (0.030, 0.052), (0.016, 0.062), (0.0, 0.066)]
-    ll = B.torno(perfil, "Llamador", segmentos=16)
-    B.suavizar(ll, 40)
-    ll.rotation_euler = (math.radians(-90), 0, 0)
-    ll.location = (0, -HL + 0.02, 0.30)
-    bpy.ops.object.select_all(action='DESELECT')
-    ll.select_set(True)
-    bpy.context.view_layer.objects.active = ll
-    bpy.ops.object.transform_apply(rotation=True, location=True)
-    B.asignar_material(ll, mt["oro"])
-
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.052, minor_radius=0.009,
-                                     major_segments=20, minor_segments=8)
-    aro = bpy.context.active_object
-    aro.name = "LlamadorAro"
-    aro.rotation_euler = (math.radians(90), 0, 0)
-    aro.location = (0, -HL - 0.03, 0.255)
-    bpy.ops.object.transform_apply(rotation=True, location=True)
-    B.asignar_material(aro, mt["oro"])
-    return [ll, aro]
-
-
-def _pano_con_pliegues(ancho, alto, name, segs_u=28, segs_v=10, amplitud=0.022,
-                       pliegues=9, curva=0.02):
-    """Un pano de tela: no es un plano, tiene caida y pliegues."""
-    verts, faces = [], []
-    for j in range(segs_v + 1):
-        v = j / segs_v
-        for i in range(segs_u + 1):
-            u = i / segs_u
-            x = (u - 0.5) * ancho
-            z = -v * alto
-            # los pliegues se abren hacia abajo
-            onda = math.sin(u * math.pi * pliegues) * amplitud * (0.35 + 0.65 * v)
-            y = onda + curva * v * v
-            verts.append((x, y, z))
-    for j in range(segs_v):
-        for i in range(segs_u):
-            a = j * (segs_u + 1) + i
-            faces.append((a, a + 1, a + segs_u + 2, a + segs_u + 1))
-    obj = B.nuevo_objeto(name, verts, faces)
-    B.engrosar(obj, 0.006, 0.0)
-    B.suavizar(obj, 50)
-    return obj
-
-
-def faldones(mt):
-    partes = []
-    alto = 0.13 - Z_FALDON
-    for lado in range(4):
-        ancho = (ANCHO - 0.12) if lado < 2 else (LARGO - 0.12)
-        p = _pano_con_pliegues(ancho, alto, f"Faldon_{lado}",
-                               segs_u=max(20, int(ancho * 12)), segs_v=12,
-                               amplitud=0.026, pliegues=max(7, int(ancho * 4)))
-        if lado == 0:
-            p.location = (0, -HW * 0 - HL + 0.02, 0.13)
-            p.rotation_euler = (0, 0, 0)
-        elif lado == 1:
-            p.location = (0, HL - 0.02, 0.13)
-            p.rotation_euler = (0, 0, math.radians(180))
-        elif lado == 2:
-            p.location = (-HW + 0.02, 0, 0.13)
-            p.rotation_euler = (0, 0, math.radians(-90))
-        else:
-            p.location = (HW - 0.02, 0, 0.13)
-            p.rotation_euler = (0, 0, math.radians(90))
-        bpy.ops.object.select_all(action='DESELECT')
-        p.select_set(True)
-        bpy.context.view_layer.objects.active = p
-        bpy.ops.object.transform_apply(rotation=True, location=True)
-        B.asignar_material(p, mt["terciopelo"])
-        partes.append(p)
-    return partes
-
-
-def _candelero(nombre, alto_vela, mt, radio=0.030, segs=10):
-    """Candelero torneado + vela de cera + llama."""
-    perfil = [(0.000, 0.000), (radio * 1.5, 0.000), (radio * 1.6, 0.012),
-              (radio * 0.7, 0.022), (radio * 0.55, 0.055), (radio * 0.9, 0.072),
-              (radio * 1.25, 0.082), (radio * 0.75, 0.092), (0.0, 0.094)]
-    pie = B.torno(perfil, nombre + "_pie", segmentos=segs)
-    B.suavizar(pie, 40)
-    B.asignar_material(pie, mt["oro"])
-
-    bpy.ops.mesh.primitive_cylinder_add(vertices=segs, radius=radio * 0.62,
-                                        depth=alto_vela)
-    vela = bpy.context.active_object
-    vela.name = nombre + "_vela"
-    vela.location = (0, 0, 0.094 + alto_vela * 0.5)
-    bpy.ops.object.transform_apply(location=True)
-    B.bisel(vela, 0.002, 1)
-    B.asignar_material(vela, mt["cera"])
-
-    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=radio * 0.28, radius2=0.0,
-                                    depth=0.075)
-    llama = bpy.context.active_object
-    llama.name = nombre + "_llama"
-    llama.location = (0, 0, 0.094 + alto_vela + 0.038)
-    bpy.ops.object.transform_apply(location=True)
-    B.asignar_material(llama, mt["cera"])
-    return B.unir([pie, vela, llama], nombre)
-
 
 def candeleria(mt):
     """
@@ -265,7 +70,7 @@ def candeleria(mt):
         alto = 0.34 + f * 0.085
         for i in range(n):
             x = 0.0 if n == 1 else (i / (n - 1) - 0.5) * (ANCHO - 0.78)
-            c = _candelero(f"Cand_{f}_{i}", alto, mt, radio=0.028, segs=8)
+            c = P.candelero(f"Cand_{f}_{i}", alto, mt, radio=0.028, segs=8)
             c.location = (x, y, Z_RESP_TOP)
             bpy.ops.object.select_all(action='DESELECT')
             c.select_set(True)
@@ -275,21 +80,13 @@ def candeleria(mt):
     return partes
 
 
-def _ramo(nombre, mt, radio=0.17, n=16):
-    flores = []
+def _ramo(nombre, mt, radio=0.17, n=22):
+    F = G.Figura()
     for i in range(n):
-        a = i * 2.39996
-        r = radio * math.sqrt((i + 0.5) / n)
-        h = 0.05 + 0.10 * (1.0 - r / max(radio, 1e-5))
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.030)
-        p = bpy.context.active_object
-        p.name = f"{nombre}_f{i}"
-        p.scale = (1.0, 1.0, 0.75)
-        p.location = (math.cos(a) * r, math.sin(a) * r, h)
-        bpy.ops.object.transform_apply(scale=True, location=True)
-        B.asignar_material(p, mt["flor"] if i % 4 else mt["hoja"])
-        flores.append(p)
-    return B.unir(flores, nombre)
+        a = i * 2.39996; r = radio * math.sqrt((i + .5) / n); h = .06 + .16 * (1 - (r / radio) ** 2)
+        P.flor_clavel(F, (math.cos(a) * r, math.sin(a) * r, h), .062, mt["flor"], i)
+    F.tubo([(V((0, 0, -.03)), .03, .03), (V((0, 0, .04)), radio * .95, radio * .95), (V((0, 0, .15)), radio * .6, radio * .6)], mt["hoja"], lambda p: {"x": 1}, n=12, arriba=(1, 0, 0))
+    return F.objeto(nombre)
 
 
 def jarras(mt):
@@ -470,7 +267,7 @@ def candelabros_cola(mt):
             ang = (b / 4.0 - 0.5) * math.pi * 0.9
             r = 0.16 + 0.04 * abs(b - 2)
             alto = 0.26 + 0.07 * (2 - abs(b - 2))
-            vela = _candelero(f"ColaVela_{k}_{b}", alto, mt, radio=0.024, segs=8)
+            vela = P.candelero(f"ColaVela_{k}_{b}", alto, mt, radio=0.024, segs=8)
             vela.location = (sx * (HW - 0.42) + math.sin(ang) * r,
                              HL - 0.42 - math.cos(ang) * r * 0.4,
                              Z_RESP_TOP + 0.34)
@@ -482,156 +279,78 @@ def candelabros_cola(mt):
     return partes
 
 
-def _manto_abierto(name, alto, r_hombro, r_bajo, cola, apertura=58.0,
-                   segs_a=26, segs_v=14):
-    """
-    El manto no es un cono cerrado: se abre por delante y se derrama hacia
-    atras formando la cola. Se construye como una superficie barrida entre dos
-    angulos, no como una revolucion completa.
-    """
-    verts, faces = [], []
-    a0 = math.radians(apertura)
-    a1 = math.radians(360.0 - apertura)
-    for j in range(segs_v + 1):
-        v = j / segs_v
-        z = alto * (1.0 - v)
-        r = r_hombro + (r_bajo - r_hombro) * (v ** 1.35)
-        for i in range(segs_a + 1):
-            t = i / segs_a
-            a = a0 + (a1 - a0) * t
-            # la cola se alarga hacia atras (y negativo) cuanto mas abajo
-            atras = max(0.0, -math.cos(a))      # 1 en la espalda, 0 en el pecho
-            y = math.sin(a - math.pi * 0.5) * r
-            x = math.cos(a - math.pi * 0.5) * r
-            y += atras * cola * (v ** 1.8)
-            pliegue = math.sin(t * math.pi * 7.0) * 0.018 * (0.3 + 0.7 * v)
-            verts.append((x + pliegue * math.cos(a), y + pliegue * math.sin(a), z))
-    for j in range(segs_v):
-        for i in range(segs_a):
-            a = j * (segs_a + 1) + i
-            faces.append((a, a + 1, a + segs_a + 2, a + segs_a + 1))
-    obj = B.nuevo_objeto(name, verts, faces)
-    B.engrosar(obj, 0.012, 0.0)
-    B.suavizar(obj, 50)
-    return obj
-
-
 def virgen(mt):
     """
-    La imagen. No es una talla de artista: es una figura con silueta correcta
-    —peana, saya acampanada, busto con hombros, manto abierto que cae por
-    detras, rostro, toca y corona con rafaga—, que es lo que se lee a la
-    distancia a la que la camara la ve.
+    Dolorosa: rostro inclinado, encaje que lo enmarca, saya y manto bordados con cola,
+    manos adelantadas con el panuelo, corona y rafaga. No copia ninguna imagen real.
     """
-    partes = []
-    y0 = 0.58            # la Virgen va hacia la cola, mirando al frente
-    z0 = Z_RESP_TOP
-
-    # peana
-    perfil = [(0.000, 0.000), (0.300, 0.000), (0.310, 0.020), (0.270, 0.045),
-              (0.250, 0.085), (0.280, 0.115), (0.240, 0.140), (0.000, 0.145)]
-    peana = B.torno(perfil, "Peana", segmentos=20)
-    B.suavizar(peana, 40)
-    peana.location = (0, y0, z0)
-    B.aplicar_en(peana)
-    B.asignar_material(peana, mt["oro"])
-    partes.append(peana)
-
-    base_z = z0 + 0.145
-
-    # saya: falda acampanada con pliegues
-    perfil_saya = [(0.000, 0.000), (0.400, 0.000), (0.392, 0.090), (0.340, 0.280),
-                   (0.288, 0.470), (0.244, 0.640), (0.212, 0.780), (0.196, 0.860),
-                   (0.000, 0.872)]
-    saya = B.torno(perfil_saya, "Saya", segmentos=22)
-    B.desplazar_ruido(saya, fuerza=0.014, escala=16.0, name="PlieguesSaya")
-    B.suavizar(saya, 45)
-    saya.location = (0, y0, base_z)
-    B.aplicar_en(saya)
-    B.asignar_material(saya, mt["saya"])
-    partes.append(saya)
-
-    # busto con hombros y cuello
-    perfil_busto = [(0.000, 0.000), (0.196, 0.000), (0.188, 0.070), (0.178, 0.140),
-                    (0.196, 0.205), (0.204, 0.250), (0.166, 0.288), (0.096, 0.315),
-                    (0.062, 0.340), (0.058, 0.372), (0.000, 0.378)]
-    busto = B.torno(perfil_busto, "Busto", segmentos=20)
-    B.suavizar(busto, 45)
-    busto.location = (0, y0, base_z + 0.866)
-    B.aplicar_en(busto)
-    B.asignar_material(busto, mt["saya"])
-    partes.append(busto)
-
-    # manto: abierto por delante, con cola hacia atras
-    manto = _manto_abierto("Manto", alto=1.22, r_hombro=0.182, r_bajo=0.62,
-                           cola=0.58, apertura=48.0, segs_a=34, segs_v=18)
-    manto.location = (0, y0, base_z + 0.040)
-    B.aplicar_en(manto)
-    B.asignar_material(manto, mt["bordado"])
-    partes.append(manto)
-
-    # rostro
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12, radius=0.079)
-    cara = bpy.context.active_object
-    cara.name = "Rostro"
-    cara.scale = (0.86, 0.92, 1.08)
-    cara.rotation_euler = (math.radians(9), 0, 0)      # la mirada, algo baja
-    cara.location = (0, y0 - 0.052, base_z + 1.292)
-    bpy.ops.object.transform_apply(scale=True, rotation=True, location=True)
-    B.suavizar(cara, 60)
-    B.asignar_material(cara, mt["piel"])
-    partes.append(cara)
-
-    # toca: enmarca el rostro por detras y los lados, abierta por delante
-    # _manto_abierto se construye HACIA ABAJO desde su origen: el origen es el
-    # borde superior, no el inferior.
-    toca = _manto_abierto("Toca", alto=0.35, r_hombro=0.108, r_bajo=0.196,
-                          cola=0.05, apertura=72.0, segs_a=20, segs_v=8)
-    toca.location = (0, y0 - 0.012, base_z + 1.072)
-    B.aplicar_en(toca)
-    B.asignar_material(toca, mt["saya"])
-    partes.append(toca)
-
-    # manos juntas delante del pecho
-    for sx in (-1, 1):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.040)
-        mano = bpy.context.active_object
-        mano.name = f"Mano_{sx}"
-        mano.scale = (0.68, 1.45, 0.58)
-        mano.rotation_euler = (math.radians(-28), 0, math.radians(14 * sx))
-        mano.location = (sx * 0.050, y0 - 0.215, base_z + 1.040)
-        bpy.ops.object.transform_apply(scale=True, rotation=True, location=True)
-        B.suavizar(mano, 60)
-        B.asignar_material(mano, mt["piel"])
-        partes.append(mano)
-
-    # corona
-    perfil_corona = [(0.000, 0.000), (0.098, 0.004), (0.104, 0.030), (0.090, 0.054),
-                     (0.098, 0.082), (0.080, 0.106), (0.044, 0.120), (0.000, 0.124)]
-    corona = B.torno(perfil_corona, "Corona", segmentos=18)
-    B.suavizar(corona, 40)
-    corona.location = (0, y0 - 0.020, base_z + 1.402)
-    B.aplicar_en(corona)
-    B.asignar_material(corona, mt["oro"])
-    partes.append(corona)
-
-    # rafaga
-    rayos = []
-    for i in range(16):
-        a = i / 16.0 * math.pi * 2
-        largo_rayo = 0.19 if i % 2 == 0 else 0.13
-        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.012, radius2=0.0,
-                                        depth=largo_rayo)
-        r = bpy.context.active_object
-        r.name = f"Rayo_{i}"
-        r.rotation_euler = (math.radians(34) * math.cos(a), math.radians(34) * math.sin(a), 0)
-        r.location = (math.cos(a) * 0.112, y0 - 0.020 + math.sin(a) * 0.112,
-                      base_z + 1.512)
-        bpy.ops.object.transform_apply(rotation=True, location=True)
-        B.asignar_material(r, mt["oro"])
-        rayos.append(r)
-    partes.append(B.unir(rayos, "Rafaga"))
-    return partes
+    y0, zb = 0.58, Z_RESP_TOP + 0.145
+    perfil = [(0, 0), (.42, 0), (.43, .02), (.37, .05), (.35, .09), (.39, .115), (.33, .14), (0, .145)]
+    peana = B.torno(perfil, "Peana", segmentos=28); B.suavizar(peana, 40); peana.location = (0, y0, Z_RESP_TOP); B.aplicar_en(peana)
+    B.asignar_material(peana, mt["platatalla"])
+    F = G.Figura(); w = lambda p: {"x": 1.0}; K = lambda x, y, z: V((x, y, z))
+    cab = Matrix.Translation(V((0, y0 - .015, zb + 1.52))) @ Euler((math.radians(13), 0, math.radians(-5))).to_matrix().to_4x4()
+    piel = M3.piel_en("PielVirgen", cab, (.66, .45, .34), labio=(.42, .13, .11), ojo=(.06, .035, .02), ceja=(.20, .115, .07))
+    ini = len(F.v); G.pelo(F, G.cabeza(F, (0, 0, 0), piel, w, ancho=.92), M3.cabello('PeloVirgen', (.05, .028, .016)), w, entradas=-.14)
+    for k in range(ini, len(F.v)): F.v[k] = cab @ F.v[k]
+    # todo lo demas en ejes de la figura (0 = peana)
+    ini = len(F.v)
+    F.tubo([(K(0, .01, 1.30), .06, .06), (K(0, .0, 1.45), .05, .054)], piel, w, n=14)
+    F.tubo([(K(0, 0, 0), .335, .300), (K(0, 0, .03), .335, .300), (K(0, 0, .35), .285, .245), (K(0, 0, .70), .215, .180), (K(0, 0, .92), .150, .120),
+            (K(0, 0, 1.0), .140, .112), (K(0, 0, 1.12), .165, .130), (K(0, 0, 1.24), .165, .118), (K(0, .005, 1.31), .12, .085), (K(0, .01, 1.35), .055, .055)],
+           mt["saya"], w, n=40, pliegue=lambda a, t: .05 * S(.6, 0, t) * math.sin(a * 9 + .8 * math.sin(a * 3)))
+    F.tubo([(K(0, 0, .955), .150, .121), (K(0, 0, 1.01), .148, .119)], mt["oro"], w, n=30)
+    # encaje: rizo alrededor del rostro y pechera en pico
+    for capa, (R, dz) in enumerate(((.088, 0), (.100, .010), (.112, .018))):
+        filas = []
+        for i in range(3):
+            an = []
+            for j in range(41):
+                a = math.radians(-158 + 316 * j / 40); r = R + .006 + i * .017 + .006 * math.sin(j * 1.9 + capa)
+                y = -.060 + i * .020 + capa * .018 + .010 * math.sin(j * 2.4 + capa * 2) * i
+                an.append(K(math.sin(a) * r * .98, y + .010, 1.530 + math.cos(a) * r * (1.22 if abs(j - 20) < 9 else 1.30) - dz))
+            filas.append(an)
+        F.rejilla(filas, mt["encaje"], w, lambda i, j: (j * .015, i * .02), cerrado=False)
+    for capa in range(6):
+        z = 1.385 - capa * .045; an = .088 - capa * .010
+        F.rejilla([[K(x * an, -.100 - .034 * (1 - x * x) - i * .012 - .010 * math.sin(x * 14 + capa * 2) * i, z - i * .048 - .05 * (1 - abs(x))) for x in [q / 9 - 1 for q in range(19)]] for i in range(2)],
+                  mt["encaje"], w, lambda i, j: (j * .02, i * .05), cerrado=False)
+    # manto: sobre la cabeza, abierto delante y con cola
+    filas = []
+    for k, (z, rx, ry, yc, ab) in enumerate(((1.715, .035, .045, .025, 178), (1.695, .095, .100, .015, 150), (1.60, .134, .138, .016, 128), (1.50, .148, .142, .018, 124), (1.42, .165, .142, .012, 128), (1.355, .235, .155, .015, 128), (1.22, .295, .185, .03, 130),
+                                             (1.0, .345, .235, .07, 130), (.75, .405, .325, .14, 128), (.50, .475, .440, .22, 126), (.27, .550, .570, .30, 124), (.08, .620, .690, .37, 122), (-.06, .670, .760, .41, 120), (-.135, .700, .790, .425, 120))):
+        an = []
+        for j in range(57):
+            t = j / 56 * 2 - 1; a = math.radians(ab * t); f = 1 + .045 * S(2, 12, k) * math.sin(j * .92 + .7 * math.sin(k * .5))
+            an.append(K(math.sin(a) * rx * f, yc + math.cos(a) * ry * f, z))
+        filas.append(an)
+    F.rejilla(filas, mt["manto"], w, lambda i, j: (j / 56 * 2.6, i * .15), cerrado=False)
+    for lado in (0, -1):      # puntilla de oro en el canto
+        F.tubo([(f[lado], .010, .010) for f in filas[1:]], mt["oro"], w, n=6, arriba=(1, 0, .01))
+    # brazos y manos
+    for s in (-1, 1):
+        E, W = K(.215 * s, -.02, 1.07), K(.125 * s, -.225, 1.105)
+        F.tubo([(K(.13 * s, .01, 1.30), .06, .06), (K(.19 * s, 0, 1.18), .062, .062), (E, .062, .060), ((E + W) / 2, .066, .064), (W + (E - W) * .12, .070, .068)], mt["saya"], w, n=14, arriba=(0, 0, 1))
+        for q in range(3): F.tubo([(W + (E - W) * (.13 - q * .06), .045, .043), (W + (E - W) * (.07 - q * .06), .066, .062)], mt["encaje"], w, n=18, arriba=(0, 0, 1), tapas=(False, False), doble=True, pliegue=lambda a, t: .12 * math.sin(a * 9) * t)
+        G.mano(F, W, (-.12 * s, -1, .10), (-.8 * s, 0, .6), s, piel, "x", cerrada=.22, r=.88)
+    F.tubo([(K(.10, -.30, 1.10), .030, .008), (K(.105, -.315, 1.05), .030, .012), (K(.10, -.31, .97), .040, .014), (K(.10, -.30, .91), .048, .010)], mt["encaje"], w, n=14, pliegue=lambda a, t: .15 * math.sin(a * 5 + t * 6))
+    # corona: aro, imperiales y cruz
+    c = K(0, .010, 1.706)
+    F.tubo([(c, .092, .100), (c + K(0, 0, .006), .098, .106), (c + K(0, 0, .034), .098, .106), (c + K(0, 0, .04), .090, .098)], mt["oro"], w, n=28, arriba=(0, -1, 0), tapas=(False, False))
+    for k in range(8):
+        a = 2 * math.pi * k / 8; u = K(math.sin(a), -math.cos(a), 0)
+        F.tubo([(c + u * r + K(0, 0, z), .010, .005) for r, z in ((.098, .03), (.128, .075), (.118, .125), (.070, .155), (.0, .160))], mt["oro"], w, n=6, arriba=tuple(u + K(0, 0, .01)))
+        F.tubo([(c + u * .102 + K(0, 0, .035), .014, .004), (c + u * .108 + K(0, 0, .058), .019, .005), (c + u * .110 + K(0, 0, .082), .003, .003)], mt["oro"], w, n=6, arriba=tuple(u + K(0, 0, .01)))
+    F.tubo([(c + K(0, 0, .155), .012, .012), (c + K(0, 0, .172), .016, .016), (c + K(0, 0, .188), .006, .006)], mt["oro"], w, n=8)
+    # rafaga: aureola de rayos en el plano de la espalda
+    h = K(0, .060, 1.735)
+    for k in range(37):
+        a = math.radians(-126 + 7 * k); L = (.105, .068, .086)[k % 3]; u = K(math.sin(a), 0, math.cos(a))
+        F.tubo([(h + u * .150, .0085, .003), (h + u * (.150 + L * .8), .006, .002), (h + u * (.150 + L), .001, .001)], mt["oro"], w, n=4, arriba=(0, 1, .01))
+        if k % 6 == 0: F.tubo([(h + u * (.156 + L) + K(0, -.004, 0), .012, .012), (h + u * (.156 + L) + K(0, .004, 0), .012, .012)], mt["oro"], w, n=5, arriba=(0, 0, 1))
+    F.tubo([(h + K(math.sin(a), 0, math.cos(a)) * .150, .007, .005) for a in [math.radians(-128 + 8 * k) for k in range(33)]], mt["oro"], w, n=6, arriba=(0, 1, 0))
+    for k in range(ini, len(F.v)): F.v[k] = F.v[k] + V((0, y0, zb))
+    return [peana, F.objeto("Virgen")]
 
 
 # ----------------------------------------------------------------- montaje
@@ -641,11 +360,11 @@ def main():
     mt = mats()
 
     partes = []
-    partes += parihuela(mt)
-    partes += respiraderos(mt)
-    partes += maniguetas(mt)
-    partes += llamador(mt)
-    partes += faldones(mt)
+    partes += P.parihuela(mt, ANCHO, LARGO)
+    partes += P.respiraderos(mt, ANCHO, LARGO, material="platatalla")
+    partes += P.maniguetas(mt, ANCHO, LARGO)
+    partes += P.llamador(mt, LARGO)
+    partes += P.faldones(mt, ANCHO, LARGO)
     partes += varales(mt)
     partes += techo_y_bambalinas(mt)
     partes += candeleria(mt)
@@ -654,6 +373,7 @@ def main():
     partes += virgen(mt)
 
     paso = B.unir(partes, "PasoDePalio")
+    B.orientar(paso)
     info = gexport.informe(paso)
     print(f"[PASO] {info['triangulos']} triangulos, {info['vertices']} vertices, "
           f"{info['materiales']} materiales")
@@ -663,17 +383,18 @@ def main():
           f"(objetivo 3.060, el juego lo mide contra el dintel)")
 
     # UV + horneado
-    size = 512 if QUICK else 2048
-    gbake.desplegar(paso, margen=0.004, angulo=66)
-    carpeta_tex = os.path.join(PROY, "Assets", "Resources", "Art", "Textures")
-    rutas = gbake.hornear(paso, "PasoPalio", carpeta_tex, size=size,
-                          ao_samples=8 if QUICK else 48, hacer_ao=True)
-    for k, v in rutas.items():
-        print(f"[TEX] {k}: {os.path.basename(v)}")
+    if not VER:
+        size = 512 if QUICK else 2048
+        gbake.desplegar(paso, margen=0.004, angulo=66)
+        carpeta_tex = os.path.join(PROY, "Assets", "Resources", "Art", "Textures")
+        rutas = gbake.hornear(paso, "PasoPalio", carpeta_tex, size=size,
+                              ao_samples=8 if QUICK else 48, hacer_ao=True)
+        for k, v in rutas.items():
+            print(f"[TEX] {k}: {os.path.basename(v)}")
 
-    gexport.guardar_blend(os.path.join(RAIZ, "blend", "paso_palio.blend"))
-    gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
-                                              "PasoPalio.fbx"))
+        gexport.guardar_blend(os.path.join(RAIZ, "blend", "paso_palio.blend"))
+        gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
+                                                  "PasoPalio.fbx"))
 
     grender.preview([paso], os.path.join(RAIZ, "previews", "paso_palio_estudio.png"),
                     angulo=36, elevacion=14, samples=12 if QUICK else 40)

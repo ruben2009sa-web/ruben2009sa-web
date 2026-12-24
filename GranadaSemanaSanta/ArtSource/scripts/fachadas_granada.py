@@ -23,16 +23,20 @@ PROY = os.path.dirname(RAIZ)
 
 import gbuild as B
 import gmat as M
+import gmat3 as M3
 import garq as A
 import gbake
 import gexport
 import grender
 
 QUICK = "--quick" in sys.argv
+VER = "--ver" in sys.argv      # solo vistas previas
 
 
 def mats(color_muro):
     return {
+        "cristal": M3.liso("CristalV", (.018, .024, .035), .08), "ventana_luz": M3.liso("CristalLuz", (.80, .52, .24), .3, 0, (.62, .33, .10)),
+        "postigo": M3.liso("Postigo", (.05, .085, .06), .6),
         "piedra":  M.piedra("PiedraFachada", color=(0.72, 0.68, 0.58)),
         "muro":    M.enfoscado("MuroFachada", color=color_muro),
         "teja":    M.teja(),
@@ -144,7 +148,9 @@ def edificio(nombre, ancho, fondo, plantas, alto_planta, mt,
     for (x, z, ancho_v, alto_v, p) in huecos_info:
         piezas = A.ventana(ancho_v, alto_v, fondo, f"{nombre}_v{p}_{x:.1f}",
                            reja=(p == 0 and estilo == "encalada"), mt=mt,
-                           mat_piedra="piedra", mat_hierro="hierro", mat_madera="madera")
+                           mat_piedra="piedra", mat_hierro="hierro", mat_madera="madera",
+                           encendida=(int(x * 7.3 + p * 5 + 100) % 10) < 3,
+                           postigos=(estilo in ("encalada", "mirador") and p >= 1))
         g = B.unir(piezas, f"{nombre}_ventana_{p}_{x:.2f}")
         g.location = (x, -hd + fondo * 0.5, z)
         B.aplicar_en(g)
@@ -197,7 +203,7 @@ def edificio(nombre, ancho, fondo, plantas, alto_planta, mt,
         verts = [(-hw - 0.5, -hd - 0.5, alto), (hw + 0.5, -hd - 0.5, alto),
                  (hw + 0.5, hd + 0.5, alto), (-hw - 0.5, hd + 0.5, alto),
                  (-hw - 0.5, 0.0, cumbre), (hw + 0.5, 0.0, cumbre)]
-        faces = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5)]
+        faces = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (3, 2, 1, 0)]
         cub = B.nuevo_objeto(nombre + "_tejado", verts, faces)
     else:
         cub = A.tejado(planta, alto, 2.1, alero=0.52, name=nombre + "_tejado")
@@ -205,26 +211,29 @@ def edificio(nombre, ancho, fondo, plantas, alto_planta, mt,
     partes.append(cub)
 
     if estilo == "mirador":
-        # mirador acristalado en la ultima planta
-        z = alto_bajo + (plantas - 2) * alto_planta + 0.2
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        mir = bpy.context.active_object
-        mir.name = nombre + "_mirador"
-        mir.scale = (ancho * 0.44, 0.85, alto_planta - 0.55)
-        mir.location = (hw * 0.28, -hd - 0.40, z + (alto_planta - 0.55) * 0.5)
-        bpy.ops.object.transform_apply(scale=True, location=True)
-        B.asignar_material(mir, mt["madera"])
-        partes.append(mir)
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        cri = bpy.context.active_object
-        cri.name = nombre + "_cristalera"
-        cri.scale = (ancho * 0.40, 0.90, alto_planta - 0.85)
-        cri.location = (hw * 0.28, -hd - 0.40, z + (alto_planta - 0.55) * 0.5)
-        bpy.ops.object.transform_apply(scale=True, location=True)
-        B.asignar_material(cri, mt["vidrio"])
-        partes.append(cri)
+        # cierro de madera de la ultima planta: antepecho de cuarterones, cristales con
+        # montantes y travesanos, cornisa y mensulas
+        z0 = alto_bajo + (plantas - 2) * alto_planta + 0.05
+        an, al, xc, yc, f = ancho * .44, alto_planta - .35, hw * .28, -hd - .40, .85
+        def pieza(sc, loc, m, b=0):
+            bpy.ops.mesh.primitive_cube_add(size=1); c = bpy.context.active_object
+            c.scale = sc; c.location = (xc + loc[0], yc + loc[1], z0 + loc[2]); B.aplicar_en(c)
+            if b: B.bisel(c, b, 1)
+            B.asignar_material(c, mt[m]); partes.append(c)
+        pieza((an - .08, f - .08, al - .1), (0, 0, al * .5), "ventana_luz")
+        pieza((an, f, .80), (0, 0, .40), "postigo")
+        for z, h, v in ((.02, .14, .10), (.80, .09, .05), (al * .74, .06, .02), (al, .20, .16)): pieza((an + v, f + v, h), (0, 0, z), "postigo", .02)
+        n = max(4, round(an / .62))
+        for k in range(n + 1):
+            pieza((.075, .06, al), (-an * .5 + an * k / n, -f * .5, al * .5), "postigo")
+            if k < n: pieza((an / n * .62, .05, .46), (-an * .5 + an * (k + .5) / n, -f * .5, .40), "postigo", .015)
+        for s in (-1, 1):
+            for y in (-f * .5, 0): pieza((.06, .075, al), (s * an * .5, y, al * .5), "postigo")
+            pieza((.16, .60, .34), (s * an * .34, .10, -.20), "piedra", .03)
 
-    return B.unir(partes, nombre)
+    casa = B.unir(partes, nombre)
+    B.orientar(casa)
+    return casa
 
 
 TIPOS = [
@@ -239,7 +248,7 @@ TIPOS = [
 def main():
     size = 512 if QUICK else 1024
     resumen = []
-    for (nombre, ancho, fondo, plantas, alto_planta, estilo, color, dos_aguas) in TIPOS:
+    for (nombre, ancho, fondo, plantas, alto_planta, estilo, color, dos_aguas) in [t for t in TIPOS if t[0] in sys.argv or not any(u[0] in sys.argv for u in TIPOS)]:
         B.limpiar_escena()
         mt = mats(color)
         obj = edificio(nombre, ancho, fondo, plantas, alto_planta, mt,
@@ -250,16 +259,17 @@ def main():
               f"{plantas} plantas, {alto:.1f} m de alto")
         resumen.append((nombre, ancho, fondo, alto, info['triangulos']))
 
-        gbake.desplegar(obj, margen=0.004, angulo=66)
-        gbake.hornear(obj, nombre, os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
-                      size=size, ao_samples=6 if QUICK else 28)
-        gexport.guardar_blend(os.path.join(RAIZ, "blend", nombre.lower() + ".blend"))
-        gexport.exportar_fbx([obj], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
-                                                 nombre + ".fbx"))
+        if not VER:
+            gbake.desplegar(obj, margen=0.004, angulo=66)
+            gbake.hornear(obj, nombre, os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
+                          size=size, ao_samples=6 if QUICK else 28)
+            gexport.guardar_blend(os.path.join(RAIZ, "blend", nombre.lower() + ".blend"))
+            gexport.exportar_fbx(gexport.con_lod(obj, nombre), os.path.join(PROY, "Assets", "Resources", "Art", "Models",
+                                                     nombre + ".fbx"))
         grender.preview([obj], os.path.join(RAIZ, "previews", "fachadas",
                                             nombre + ".png"),
                         angulo=28, elevacion=10, size=(620, 760),
-                        samples=10 if QUICK else 30)
+                        samples=30)
     print("[OK] fachadas terminadas")
     for r in resumen:
         print("   ", r)

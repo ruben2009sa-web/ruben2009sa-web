@@ -41,3 +41,7 @@ Tools/DatosOSM/osm/
 # Copias de seguridad de Blender
 *.blend1
 *.blend2
+
+# Python
+__pycache__/
+*.blend1

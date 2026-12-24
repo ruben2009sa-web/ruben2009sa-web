@@ -28,7 +28,7 @@ def parihuela(mt, ancho, largo, espesor=0.12, trabajaderas=6):
         bpy.ops.mesh.primitive_cube_add(size=1)
         t = bpy.context.active_object
         t.name = f"Trabajadera_{i}"
-        t.scale = (ancho + 0.04, 0.075, 0.075)
+        t.scale = (ancho - 0.20, 0.075, 0.075)     # por dentro del faldon
         t.location = (0, y, -0.03)
         bpy.ops.object.transform_apply(scale=True, location=True)
         B.bisel(t, 0.006, 1)
@@ -72,6 +72,10 @@ def respiraderos(mt, ancho, largo, z0=0.13, alto=0.30, grosor=0.022,
         B.suavizar(m, 40)
         B.asignar_material(m, mt["oro"])
         partes.append(m)
+    # mesa: tapa el tablero de madera
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    t = bpy.context.active_object; t.scale = (ancho - .16, largo - .16, .02); t.location = (0, 0, z0 + alto + .008)
+    B.aplicar_en(t); B.asignar_material(t, mt.get("mesa", mt[material])); partes.append(t)
     return partes
 
 
@@ -103,7 +107,7 @@ def faldones(mt, ancho, largo, z_top=0.13, z_bottom=-1.22, material="terciopelo"
     hw, hl = ancho * 0.5, largo * 0.5
     alto = z_top - z_bottom
     for lado in range(4):
-        a = (ancho - 0.12) if lado < 2 else (largo - 0.12)
+        a = (ancho - 0.035) if lado < 2 else (largo - 0.035)   # a tope, sin huecos en la esquina
         p = pano_con_pliegues(a, alto, f"Faldon_{lado}",
                               segs_u=max(20, int(a * 12)), segs_v=12,
                               amplitud=0.026, pliegues=max(7, int(a * 4)))
@@ -189,7 +193,7 @@ def candelero(nombre, alto_vela, mt, radio=0.030, segs=10, mat_pie="oro"):
     llama.name = nombre + "_llama"
     llama.location = (0, 0, 0.094 + alto_vela + 0.038)
     bpy.ops.object.transform_apply(location=True)
-    B.asignar_material(llama, mt["cera"])
+    B.asignar_material(llama, mt["llama"])
     return B.unir([pie, vela, llama], nombre)
 
 
@@ -208,3 +212,14 @@ def ramo(nombre, mt, radio=0.17, n=16, mat_flor="flor", mat_hoja="hoja"):
         B.asignar_material(p, mt[mat_flor] if i % 4 else mt[mat_hoja])
         flores.append(p)
     return B.unir(flores, nombre)
+
+
+def flor_clavel(F, c, r, mat, semilla=0):
+    """Clavel de dos coronas de petalos rizados, barato en triangulos."""
+    from gfigura import V
+    w = lambda p: {"x": 1.0}
+    for k, (rr, h) in enumerate(((1.0, .25), (.62, .75))):
+        n = 7; an = [V(c) + V((0, 0, -.35*r))] * 1
+        ext = [V(c) + V((math.cos(a) * rr * r * (1 + .18 * ((j*3 + semilla) % 2)), math.sin(a) * rr * r * (1 + .18 * ((j*3 + semilla) % 2)), h * r + .16 * r * ((j + k) % 2)))
+               for j, a in enumerate([2*math.pi*(j + .5*k)/n + semilla for j in range(n)])]
+        F.rejilla([[an[0]] * n, ext, [V(c) + V((0, 0, (h + .12) * r))] * n], mat, w, lambda i, j: (j * .01, i * .01), tapas=(False, False))

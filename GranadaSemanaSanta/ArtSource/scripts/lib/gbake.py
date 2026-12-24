@@ -154,6 +154,19 @@ def hornear(obj, nombre, carpeta, size=2048, ao_samples=64, hacer_ao=True):
     _bake_emit("Roughness", "Roughness", True)
     _bake_emit("Metallic", "Metallic", True)
 
+    # emision: solo los materiales marcados con mat["luz"] (llamas, ventanas encendidas)
+    if any(sl.material and "luz" in sl.material for sl in obj.material_slots):
+        img = _nueva_imagen(f"{nombre}_Emission", max(256, size // 2), False)
+        nodos = _nodos_destino(obj, img); puestos = []
+        for sl in obj.material_slots:
+            nt = sl.material.node_tree
+            sal = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); ant = sal.inputs["Surface"].links[0].from_socket
+            em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*sl.material.get("luz", (0, 0, 0)), 1)
+            nt.links.new(em.outputs[0], sal.inputs["Surface"]); puestos.append((nt, sal, ant, em))
+        bpy.ops.object.bake(type='EMIT', use_clear=True)
+        _restaurar(puestos); _quitar_nodos(nodos)
+        rutas["Emission"] = _guardar(img, os.path.join(carpeta, f"{nombre}_Emission.png"))
+
     # normales: Blender las hornea incluyendo el bump de los materiales
     img = _nueva_imagen(f"{nombre}_Normal", size, True)
     nodos = _nodos_destino(obj, img)

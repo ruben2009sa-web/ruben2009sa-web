@@ -73,3 +73,39 @@ def informe(obj):
             "caras": len(m.polygons), "triangulos": tris,
             "materiales": len(obj.material_slots),
             "uv": len(m.uv_layers) > 0}
+
+
+def con_lod(obj, nombre, tam=1.1):
+    """
+    Devuelve [LOD0, LOD1]. El LOD1 quita las piezas menudas (barrotes, bastidores, clavos),
+    que de lejos no se ven y son casi todos los triangulos. Comparte UV y atlas. Unity crea
+    el LODGroup solo, por la terminacion de los nombres.
+    """
+    import bmesh
+    obj.name = nombre + "_LOD0"
+    l = obj.copy(); l.data = obj.data.copy(); l.name = nombre + "_LOD1"; bpy.context.collection.objects.link(l)
+    bm = bmesh.new(); bm.from_mesh(l.data); vistos, fuera = set(), []
+    for v0 in bm.verts:
+        if v0 in vistos: continue
+        pila, isla = [v0], []; vistos.add(v0)
+        while pila:
+            v = pila.pop(); isla.append(v)
+            for ed in v.link_edges:
+                o = ed.other_vert(v)
+                if o not in vistos: vistos.add(o); pila.append(o)
+        e = sorted(max(v.co[i] for v in isla) - min(v.co[i] for v in isla) for i in range(3))
+        if e[1] < tam * .5: fuera += isla          # barras, clavos y marcos finos
+    bmesh.ops.delete(bm, geom=fuera, context='VERTS'); bm.to_mesh(l.data); bm.free()
+    print(f"[LOD] {nombre}: {sum(len(p.vertices)-2 for p in obj.data.polygons)} -> {sum(len(p.vertices)-2 for p in l.data.polygons)} triangulos")
+    return [obj, l]
+
+
+def lod_figura(obj, nombre, proporcion=.20):
+    """[LOD0, LOD1] de un personaje: el lejano se simplifica conservando UV, pesos y esqueleto."""
+    obj.name = nombre + "_LOD0"
+    l = obj.copy(); l.data = obj.data.copy(); l.name = nombre + "_LOD1"; bpy.context.collection.objects.link(l)
+    m = l.modifiers.new("Lejos", 'DECIMATE'); m.ratio = proporcion
+    bpy.ops.object.select_all(action='DESELECT'); l.select_set(True); bpy.context.view_layer.objects.active = l
+    bpy.ops.object.modifier_move_to_index(modifier="Lejos", index=0); bpy.ops.object.modifier_apply(modifier="Lejos")
+    print(f"[LOD] {nombre}: {sum(len(p.vertices)-2 for p in obj.data.polygons)} -> {sum(len(p.vertices)-2 for p in l.data.polygons)} triangulos")
+    return [obj, l]

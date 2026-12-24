@@ -93,6 +93,22 @@ namespace Granada.Cortejo
             return mgr;
         }
 
+        static string Modelo(MemberKind kind)
+        {
+            switch (kind)
+            {
+                case MemberKind.CruzDeGuia: return "CruzDeGuia";
+                case MemberKind.Insignia:
+                case MemberKind.Estandarte: return "Estandarte";
+                case MemberKind.Ciriales:
+                case MemberKind.Acolito: return "Acolito";
+                case MemberKind.Monaguillo: return "Monaguillo";
+                case MemberKind.Presidencia: return "Presidencia";
+                case MemberKind.Capataz: return "Capataz";
+                default: return "Nazareno";
+            }
+        }
+
         float AddRow(CortejoMeshes meshes, MemberKind kind, float ahead, int count, float spread,
                      Rnd rnd, Transform parent, MaterialLibrary mats, GameConfig cfg)
         {
@@ -104,15 +120,19 @@ namespace Granada.Cortejo
                 var go = new GameObject(kind + "_" + _members.Count);
                 go.transform.SetParent(parent, false);
 
-                // Los nazarenos van con el modelo de Blender (tunica, capirote y
-                // cirio). Las insignias, estandartes y la presidencia siguen con
-                // la malla generada, porque lo que las distingue es la vara o el
-                // panyo que llevan, no el cuerpo.
-                GameObject modelo = kind == MemberKind.Nazareno
-                    ? ArtLibrary.Instanciar("Nazareno", go.transform, Vector3.zero,
-                                            Quaternion.identity, cfg.Shadows) : null;
+                // Todo el cortejo va con modelos de Blender; la malla generada de abajo es
+                // solo el respaldo si falta el archivo.
+                string nombre = Modelo(kind);
+                // Los monaguillos son ninos.
+                float talla = kind == MemberKind.Monaguillo ? 0.84f : 1f;
+                GameObject modelo = ArtLibrary.Instanciar(nombre, go.transform, Vector3.zero,
+                                                          Quaternion.identity, cfg.Shadows);
                 if (modelo != null)
                 {
+                    modelo.transform.localScale = Vector3.one * talla;
+                    if (kind == MemberKind.Monaguillo)
+                        Incienso.Poner(go.transform, new Vector3(0.213f, 0.70f, 0.293f) * talla,
+                                       cfg.Tier != QualityTier.Low);
                     _members.Add(new CortejoMember
                     {
                         Kind = kind,
@@ -137,6 +157,9 @@ namespace Granada.Cortejo
                     ? UnityEngine.Rendering.ShadowCastingMode.On
                     : UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
+
+                if (kind == MemberKind.Monaguillo)
+                    Incienso.Poner(go.transform, new Vector3(0.2f, 0.78f, 0.12f), cfg.Tier != QualityTier.Low);
 
                 Transform flameT = null;
                 if (flame != null)

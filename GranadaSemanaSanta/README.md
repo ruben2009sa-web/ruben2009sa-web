@@ -3,14 +3,16 @@
 Simulador de estación de penitencia: llevas tú el paso, como el capataz, por el
 recorrido oficial real de Granada.
 
-Proyecto **Unity 2022.3 LTS + C#**, preparado para **Android**.
+Proyecto **Unity 6 (6000.0.64f1) + C#**, preparado para **Android**.
+
+> **El APK todavía no existe** y nadie ha visto aún el juego en marcha dentro de Unity:
+> falta una licencia activada. Cómo compilarlo: [`Licencia/COMO_ACTIVAR.md`](Licencia/COMO_ACTIVAR.md).
 
 ---
 
 ## Qué hay hecho de verdad
 
-Esto no es una maqueta ni un render. Es un proyecto Unity ejecutable con mecánicas
-funcionando. Lo que **sí** está implementado y comprobado:
+Lo que está programado. Qué parte se ha comprobado y cómo se cuenta en *Verificación*.
 
 - **Granada georreferenciada.** 61 tramos de calle, 13 plazas y las huellas de la
   Catedral, San Pedro y San Pablo, la Capilla Real, el Sagrario y la Madraza, todo
@@ -34,6 +36,8 @@ funcionando. Lo que **sí** está implementado y comprobado:
 - **Cuadrilla de costaleros** bajo el paso, repartidos por trabajaderas, con las
   piernas sincronizadas a la misma zancada que mueve el paso. Desde la calle solo
   se les ven los pies bajo los faldones, como debe ser.
+- **Dos pasos a elegir** en el menú: palio y misterio.
+- **Humo de incienso** que sale del incensario de los monaguillos.
 - **Cortejo**: cruz de guía, ciriales, tramos de nazarenos con túnica, capirote y
   cirio encendido, insignias, estandartes, presidencia, acólitos, monaguillos y el
   capataz andando de espaldas delante del paso.
@@ -65,7 +69,7 @@ funcionando. Lo que **sí** está implementado y comprobado:
 
 ### En el editor
 
-1. Instala **Unity 2022.3 LTS** (cualquier parche; el proyecto declara 2022.3.21f1).
+1. Instala **Unity 6000.0.64f1** desde Unity Hub.
 2. En Unity Hub: *Add → Add project from disk* y elige la carpeta
    `GranadaSemanaSanta`.
 3. Ábrelo. La primera vez se configura solo para Android (menú **Granada** si
@@ -74,8 +78,8 @@ funcionando. Lo que **sí** está implementado y comprobado:
 
 No hay nada que arrastrar ni enlazar: la escena contiene **un solo objeto** con el
 componente `GameBootstrap`, y la ciudad, el paso, la cuadrilla, el cortejo, la
-banda, el público, la iluminación y la interfaz se construyen por código al
-arrancar.
+banda, el público, la iluminación y la interfaz se montan al arrancar, a partir
+de los modelos de `Resources/Art`.
 
 > Para saltarte el menú durante el desarrollo, marca `Skip Menu` en ese objeto.
 
@@ -123,7 +127,7 @@ GranadaSemanaSanta/
 ├── Assets/
 │   ├── Scenes/Boot.unity           escena única: un objeto con GameBootstrap
 │   ├── Resources/granada_map.json  datos reales de Granada (OSM)
-│   ├── Shaders/                    4 shaders de color por vértice
+│   ├── Shaders/                    4 shaders de color por vértice y el del incienso
 │   ├── Editor/                     configuración Android, build, inspección de datos
 │   └── Scripts/
 │       ├── Core/      arranque, director, salida, iluminación, calidad
@@ -145,32 +149,25 @@ GranadaSemanaSanta/
 
 ## Verificación
 
-**No he podido abrir Unity**: este proyecto se ha desarrollado en un contenedor
-Linux sin editor ni SDK de Android. Por tanto **no he visto un solo fotograma
-renderizado, ni he generado un APK**. Para no entregar código a ciegas monté una
-alternativa, que se incluye en el repositorio:
+Unity está instalado en el entorno de desarrollo pero **sin licencia**, así que el
+editor no abre. **No se ha visto un solo fotograma del juego ni se ha generado un APK.**
+Lo que sí se puede comprobar sin licencia, y se comprueba:
 
 ```bash
-bash Tools/VerificacionSinUnity/verificar.sh
+bash Tools/VerificacionSinUnity/compilar_real.sh   # compila contra las DLL auténticas de Unity 6
+bash Tools/VerificacionSinUnity/verificar.sh       # ejecuta la lógica contra una imitación de la API
+blender --background --python ArtSource/scripts/revisar_caras.py   # lo que Unity no dibujaría de cada FBX
+blender --background --python ArtSource/scripts/revisar_puerta.py  # la puerta de la iglesia está libre para el paso
 ```
 
-Compila los 41 archivos C# contra un stub de la API de Unity y **ejecuta la lógica
-de verdad**. Resultado actual:
+- `compilar_real.sh`: el juego y los scripts de editor compilan. No comprueba shaders.
+- `verificar.sh`: carga el mapa, construye la ciudad, recorre 3.802 de los 3.809 m sin
+  bloqueos, prueba las órdenes y saca los dos pasos por la puerta. Es la lógica: no
+  comprueba imagen, sonido ni rendimiento.
 
-```
-=== 1. Carga del mapa ===               calles=61 plazas=13 monumentos=5
-                                        recorrido = 3809 m, 34 tramos
-=== 2. Construcción de la ciudad ===    construida en ~0,9 s, 182 farolas
-=== 3. La puerta de la iglesia ===      palio 4,54 m · de rodillas 4,16 m · dintel 4,35 m
-                                        de pie NO cabe / de rodillas SÍ cabe
-=== 4. El paso recorre Granada ===      3.802 m de 3.809 m recorridos
-                                        2 h 03 min simulados · 9.128 zancadas
-                                        vel. máx 0,56 m/s · giro máx 9 °/s · 0 bloqueos
-=== 5. Órdenes del capataz ===          las 8 órdenes comprobadas responden
-=== TODAS LAS COMPROBACIONES CORRECTAS ===
-```
-
-Presupuesto de geometría generada (lo que se dibuja en pantalla):
+Presupuesto de la geometría generada por código. **No incluye los modelos de Blender**,
+que suman la mayor parte de los triángulos (cada uno lleva un nivel simplificado para
+lejos, salvo los pasos); el coste real hay que medirlo en un móvil:
 
 | Calidad | Ciudad | Total escena | Mallas | Cortejo |
 |---|---|---|---|---|
@@ -202,29 +199,27 @@ python3 ArtSource/scripts/empaquetar_texturas.py
 blender --background --python ArtSource/scripts/revisar_piezas.py -- paso_palio varales virgen
 ```
 
-Añade `-- --quick` a cualquiera para iterar rápido (texturas a 512 en vez de 2048).
+Añade `-- --ver` a cualquiera para sacar solo las vistas previas, sin hornear.
 
 Ya dentro de Unity, el menú **Granada → Preparar modelos y texturas de Blender**
-marca los mapas de normales, pone los personajes como Humanoid, recorta los
-ciclos de animación según el `.clips.json` de cada FBX y crea un Animator
-Controller por personaje.
+configura los importadores y crea un material por modelo. Se ejecuta solo antes de
+cada compilación. Los personajes no usan clips ni Animator: `FiguraAnimada` mueve los
+huesos con la fase de paso de la cuadrilla.
 
 ### Lo que sigue sin verificar
 
 Lo honesto es decirlo claro. Nadie ha comprobado todavía en un dispositivo:
 
-- que los FBX importen bien en Unity y que los personajes se mapeen como Humanoid
-  sin retoques;
-- que los cuatro shaders de respaldo compilen (son ShaderLab estándar);
+- que los FBX importen bien en Unity: ejes, esqueletos y niveles de detalle;
+- que los cinco shaders propios compilen;
 - el aspecto real, la iluminación y el rendimiento en un móvil;
 - que la escena `.unity` escrita a mano abra sin avisos en tu versión de Unity;
 - que el sintetizador de la marcha suene bien (la lógica es correcta; el timbre es
   cuestión de oído);
-- el flujo completo de la salida, que es una corrutina y necesita el motor;
+- el flujo completo de la salida dentro del motor;
 - la compilación del APK.
 
-El primer `Play` es tuyo. Si algo chirría, lo más probable es que sea una de esas
-seis cosas.
+El primer `Play` es tuyo. Si algo falla, lo más probable es que sea una de esas cosas.
 
 ---
 
@@ -236,15 +231,17 @@ los `.blend` originales, los FBX y los PNG. La generación por código sigue en 
 repositorio como **respaldo**: si faltan los recursos de `Resources/Art`, el juego
 arranca igualmente con la geometría antigua en vez de quedarse en negro.
 
-Lo que está modelado a día de hoy: el paso de palio, el paso de misterio, la
-iglesia de San Pedro y San Pablo sobre su huella real, cuatro tipos de fachada
-granadina y cuatro personajes (nazareno, costalero, músico y público) con
-esqueleto humanoide y ciclos de animación.
+Modelado en Blender: el paso de palio, el paso de misterio, la iglesia de San Pedro y
+San Pablo sobre su huella real, cuatro tipos de fachada granadina y catorce personajes
+con esqueleto (nazareno, cruz de guía, estandarte, acólito, monaguillo, presidencia,
+capataz, costalero, dos músicos y cuatro personas del público).
 
-Lo que sigue siendo procedural: la Catedral, la Capilla Real, el Sagrario y la
-Madraza (volumetrías sobre su huella real), el pavimento, el mobiliario urbano y
-el público de fondo, que se hornea en mallas grandes porque instanciar mil
-modelos completos no compensa en un móvil.
+Sigue siendo procedural: la Catedral, la Capilla Real, el Sagrario y la Madraza
+(volumetrías sobre su huella real), el pavimento, el mobiliario urbano y el público
+de fondo.
+
+**Las imágenes son creación propia**, no réplicas de ninguna talla de Granada, y la
+fachada de San Pedro es una interpretación: solo la planta sale de datos reales.
 
 **La música es original, generada por código.** Me pediste "marchas procesionales
 originales o música con licencia". No puedo entregar ninguna marcha existente sin
@@ -286,16 +283,16 @@ comprueba con precisión real, que es lo que hace emocionante una salida.
 | Paso de misterio | Hecho |
 | Iglesia de San Pedro sobre huella real | Hecha |
 | Fachadas modulares de Granada | Hechas |
-| Personajes con esqueleto y animación | Modelados y animados; **falta que Unity genere los controladores** |
-| Integración en Unity | Hecha, con respaldo procedural |
+| Personajes con esqueleto y animación | Catorce, animados por código; deformación revisada en Blender |
+| Integración en Unity | Escrita y compila; **sin ver en el editor** |
 | APK | **Bloqueado: falta activar la licencia de Unity** |
 
 ### Siguientes pasos naturales
 
 1. Abrirlo en Unity y arreglar lo que salga en la primera ejecución.
 2. Compilar el APK y medir fps reales; ajustar `GameConfig` con esos datos.
-3. Sustituir las volumetrías de la Catedral y San Pedro por modelos reales.
-4. Modelos y animaciones humanas de verdad (los puntos de enganche ya existen).
+3. Sustituir las volumetrías de la Catedral, la Capilla Real y la Madraza por modelos.
+4. Dar más detalle a rostros y manos, que siguen siendo sencillos.
 5. Más hermandades e itinerarios: el formato de `granada_map.json` ya lo admite.
 
 ---

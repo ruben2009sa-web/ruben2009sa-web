@@ -17,12 +17,17 @@ PROY = os.path.dirname(RAIZ)
 
 import gbuild as B
 import gmat as M
+import gmat3 as M3
+import gfigura as G
+from gfigura import V, S
+from mathutils import Matrix, Euler
 import gpaso as P
 import gbake
 import gexport
 import grender
 
 QUICK = "--quick" in sys.argv
+VER = "--ver" in sys.argv      # solo vistas previas, sin hornear
 
 ANCHO        = 2.60
 LARGO        = 4.20
@@ -40,20 +45,12 @@ HW, HL = ANCHO * 0.5, LARGO * 0.5
 
 def mats():
     return {
-        "oro":        M.pan_de_oro(),
-        "plata":      M.plata(),
-        "terciopelo": M.terciopelo(color=(0.055, 0.052, 0.065)),   # faldon negro de luto
-        "bordado":    M.bordado(fondo=(0.09, 0.09, 0.12)),
-        "madera":     M.madera(),
-        "maderacruz": M.madera("MaderaCruz", color=(0.14, 0.09, 0.05)),
-        "cera":       M.cera(),
-        "flor":       M.flor(),
-        "hoja":       M.hoja(),
-        "piel":       M.piel(tono=(0.78, 0.61, 0.49)),
-        "pano":       M.tela("PanoPureza", color=(0.84, 0.81, 0.72), rough=0.70),
-        "roca":       M.piedra("Roca", color=(0.19, 0.17, 0.14)),
-        "clavel":     M.flor("Clavel", color=(0.52, 0.04, 0.07)),
-        "vidrio":     M.vidrio(),
+        "oro": M3.oro(), "orotalla": M3.oro("OroTalla", .46), "mesa": M3.oro("Mesa", .46), "plata": M3.plata(),
+        "terciopelo": M3.terciopelo("Terciopelo", (.030, .010, .040)), "madera": M.madera(),
+        "maderacruz": M.madera("MaderaCruz", color=(0.10, 0.055, 0.03)), "cera": M3.liso("Cera", (.82, .73, .55), .4), "llama": M3.llama(),
+        "hoja": M3.tejido("Hoja", (.035, .085, .025), .6, .003), "clavel": M3.tejido("Clavel", (.36, .010, .018), .7, .003), "lirio": M3.tejido("Lirio", (.10, .03, .20), .7, .003),
+        "pano": M3.tejido("PanoPureza", (.74, .69, .58), .8, .004), "vidrio": M3.liso("Tulipa", (.95, .80, .58), .12, 0, (.40, .21, .07)),
+        "pelo": M3.cabello("Melena", (.045, .025, .014)), "espino": M3.liso("Espino", (.07, .045, .02), .8),
     }
 
 
@@ -77,7 +74,7 @@ def canasto(mt):
     cuerpo.location = (0, 0, Z_CANASTO + ALTO_CANASTO * 0.5)
     bpy.ops.object.transform_apply(scale=True, location=True)
     B.bisel(cuerpo, 0.012, 2)
-    B.asignar_material(cuerpo, mt["oro"])
+    B.asignar_material(cuerpo, mt["orotalla"])
     partes.append(cuerpo)
 
     # panel rehundido en cada costero: se talla quitando material
@@ -97,6 +94,12 @@ def canasto(mt):
                               Z_CANASTO + ALTO_CANASTO * 0.5)
         bpy.ops.object.transform_apply(scale=True, location=True)
         B.recortar(cuerpo, hueco)
+
+    # tapa: al recortar los paneles el cuerpo se queda sin cara superior
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    tapa = bpy.context.active_object
+    tapa.scale = (ancho_c - .01, largo_c - .01, .02); tapa.location = (0, 0, Z_CANASTO_TOP - .004)
+    B.aplicar_en(tapa); B.asignar_material(tapa, mt["mesa"]); partes.append(tapa)
 
     # molduras de arranque y remate
     perfil = [(0.0, 0.0), (0.034, 0.014), (0.042, 0.034), (0.032, 0.052), (0.0, 0.060)]
@@ -220,210 +223,63 @@ def hachones(mt):
 # ----------------------------------------------------------------- monte y Cristo
 
 def monte(mt):
-    """El monte de roca sobre el que se alza la cruz."""
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=0.62)
-    m = bpy.context.active_object
-    m.name = "Monte"
-    m.scale = (1.35, 1.1, 0.42)
-    m.location = (0, 0.10, Z_CANASTO_TOP + 0.04)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.desplazar_ruido(m, fuerza=0.075, escala=3.5, name="Roca")
-    B.suavizar(m, 28)
-    B.asignar_material(m, mt["roca"])
-
-    claveles = []
-    for i in range(22):
-        a = i * 2.39996
-        r = 0.30 + 0.52 * math.sqrt((i + 0.5) / 22)
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.062)
-        f = bpy.context.active_object
-        f.name = f"Clavel_{i}"
-        f.scale = (1.0, 1.0, 0.72)
-        f.location = (math.cos(a) * r, 0.10 + math.sin(a) * r * 0.8,
-                      Z_CANASTO_TOP + 0.16)
-        bpy.ops.object.transform_apply(scale=True, location=True)
-        B.asignar_material(f, mt["clavel"] if i % 3 else mt["hoja"])
-        claveles.append(f)
-    return [m, B.unir(claveles, "Claveles")]
+    """Monte de claveles rojos, con lirios morados, que cubre el pie de la cruz."""
+    F = G.Figura(); a, l = 1.10, 1.86; h = lambda x, y: .30 * max(0, 1 - (x/a)**2 - (y/l)**2) ** .6
+    F.rejilla([[V((math.cos(t) * a * r, math.sin(t) * l * r, Z_CANASTO_TOP + h(math.cos(t)*a*r, math.sin(t)*l*r) - .02)) for t in [2*math.pi*j/32 for j in range(32)]] for r in (1, .9, .7, .4, .05)],
+              mt["hoja"], lambda p: {"x": 1}, lambda i, j: (j * .15, i * .2))
+    n = 520
+    for k in range(n):
+        r = math.sqrt((k + .5) / n); t = k * 2.39996; x, y = math.cos(t) * r * a, math.sin(t) * r * l
+        if abs(x) < .06 and abs(y) < .06: continue
+        P.flor_clavel(F, (x, y, Z_CANASTO_TOP + h(x, y) + .012 * math.sin(k * 5.3)), .086, mt["lirio"] if (k * 7919) % 23 == 0 else mt["clavel"], k)
+    return [F.objeto("Monte")]
 
 
 def cristo(mt):
     """
-    Cristo crucificado.
-
-    Las medidas salen de la restriccion del juego: el paso solo puede medir
-    4,53 m cargado para pasar el dintel, asi que del canasto para arriba quedan
-    1,97 m de cruz. Sobre esa cruz la figura mide 1,32 m, que es la proporcion
-    correcta (la figura ocupa dos tercios largos de la cruz) aunque no sea
-    tamanyo natural. Un Cristo de 1,80 m pediria una cruz de 2,80 m y entonces
-    el paso no saldria por su propia puerta.
+    Crucificado de 1,32 m: del canasto al dintel quedan 1,97 m de cruz, y con una talla de
+    tamano natural el paso no saldria por su puerta. No copia ninguna imagen real.
     """
-    partes = []
-    z_pie = Z_CANASTO_TOP + 0.16              # arranque de la cruz
-    alto_cruz = Z_CRUZ_TOP - z_pie            # 1,81 m
-    z_planta = z_pie + 0.26                   # donde apoyan los pies
-    H = 1.32                                  # alto de la figura
-    z_hombro = z_planta + H * 0.82
-    z_cadera = z_planta + H * 0.53
-    z_brazo = z_hombro + 0.015                # el travesanyo, a la altura del hombro
-    MEDIO_BRAZO = 0.66                        # medio travesanyo
-
-    # --- cruz ---
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    palo = bpy.context.active_object
-    palo.name = "CruzVertical"
-    palo.scale = (0.104, 0.086, alto_cruz)
-    palo.location = (0, 0, z_pie + alto_cruz * 0.5)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.bisel(palo, 0.006, 2)
-    B.asignar_material(palo, mt["maderacruz"])
-    partes.append(palo)
-
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    brazo = bpy.context.active_object
-    brazo.name = "CruzBrazo"
-    brazo.scale = (MEDIO_BRAZO * 2, 0.082, 0.096)
-    brazo.location = (0, 0, z_brazo)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.bisel(brazo, 0.006, 2)
-    B.asignar_material(brazo, mt["maderacruz"])
-    partes.append(brazo)
-
-    # cartela INRI, entre la cabeza y el remate
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    inri = bpy.context.active_object
-    inri.name = "INRI"
-    inri.scale = (0.26, 0.018, 0.098)
-    inri.location = (0, -0.050, Z_CRUZ_TOP - 0.115)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.asignar_material(inri, mt["oro"])
-    partes.append(inri)
-
-    # supedaneo
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    sup = bpy.context.active_object
-    sup.name = "Supedaneo"
-    sup.scale = (0.24, 0.10, 0.045)
-    sup.location = (0, -0.062, z_planta - 0.022)
-    bpy.ops.object.transform_apply(scale=True, location=True)
-    B.asignar_material(sup, mt["maderacruz"])
-    partes.append(sup)
-
-    PIEL = mt["piel"]
-    F = -0.068      # la figura va despegada del palo, hacia el frente
-
-    # --- cuerpo ---
-    # Se genera como UNA sola superficie a partir de un esqueleto. Montarlo con
-    # cilindros sueltos deja juntas visibles en hombros y caderas.
-    pel = (0.0, F, z_cadera)                       # 0 pelvis (raiz)
-    pts = [pel,
-           (0.0, F, z_cadera + 0.15),              # 1 cintura
-           (0.0, F, z_cadera + 0.33),              # 2 pecho
-           (0.0, F - 0.012, z_hombro + 0.045),     # 3 cuello
-           (0.040, F - 0.030, z_hombro + 0.120),   # 4 cabeza
-           (-0.145, F, z_hombro),                  # 5 hombro izq
-           (-0.360, F - 0.004, z_hombro + 0.030),  # 6 codo izq
-           (-0.560, F - 0.006, z_hombro + 0.044),  # 7 muneca izq
-           (-0.625, F - 0.006, z_hombro + 0.050),  # 8 mano izq
-           (0.145, F, z_hombro),                   # 9 hombro der
-           (0.360, F - 0.004, z_hombro + 0.030),   # 10 codo der
-           (0.560, F - 0.006, z_hombro + 0.044),   # 11 muneca der
-           (0.625, F - 0.006, z_hombro + 0.050),   # 12 mano der
-           (-0.058, F + 0.010, z_cadera - 0.04),   # 13 cadera izq
-           (-0.048, F + 0.014, z_cadera - 0.36),   # 14 rodilla izq
-           (-0.036, F - 0.004, z_planta + 0.075),  # 15 tobillo izq
-           (-0.034, F - 0.030, z_planta + 0.020),  # 16 pie izq
-           (0.058, F + 0.010, z_cadera - 0.04),    # 17 cadera der
-           (0.048, F + 0.014, z_cadera - 0.36),    # 18 rodilla der
-           (0.036, F - 0.004, z_planta + 0.075),   # 19 tobillo der
-           (0.034, F - 0.030, z_planta + 0.020)]   # 20 pie der
-    ari = [(0, 1), (1, 2), (2, 3), (3, 4),
-           (2, 5), (5, 6), (6, 7), (7, 8),
-           (2, 9), (9, 10), (10, 11), (11, 12),
-           (0, 13), (13, 14), (14, 15), (15, 16),
-           (0, 17), (17, 18), (18, 19), (19, 20)]
-    rad = [0.090, 0.086, 0.112, 0.034, 0.082,
-           0.066, 0.048, 0.036, 0.040,
-           0.066, 0.048, 0.036, 0.040,
-           0.064, 0.050, 0.038, 0.046,
-           0.064, 0.050, 0.038, 0.046]
-    cuerpo = B.cuerpo_skin(pts, ari, rad, "CuerpoCristo", subdiv=2, suavizado=55)
-    B.asignar_material(cuerpo, PIEL)
-    partes.append(cuerpo)
-
-    # --- panyo de pureza ---
-    pano = _pano_pureza("PanoPureza")
-    pano.location = (0, F + 0.004, z_cadera + 0.045)
-    B.aplicar_en(pano)
-    B.asignar_material(pano, mt["pano"])
-    partes.append(pano)
-
-    # melena, cayendo hacia delante
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.078)
-    pelo = bpy.context.active_object
-    pelo.name = "Melena"
-    pelo.scale = (1.02, 1.10, 1.30)
-    pelo.rotation_euler = (math.radians(24), 0, math.radians(-14))
-    pelo.location = (0.040, F + 0.026, z_hombro + 0.118)
-    bpy.ops.object.transform_apply(scale=True, rotation=True, location=True)
-    B.desplazar_ruido(pelo, fuerza=0.010, escala=22.0, name="Mechones")
-    B.suavizar(pelo, 45)
-    B.asignar_material(pelo, mt["maderacruz"])
-    partes.append(pelo)
-
-    # corona de espinas
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.084, minor_radius=0.011,
-                                     major_segments=22, minor_segments=7)
-    corona = bpy.context.active_object
-    corona.name = "CoronaEspinas"
-    corona.rotation_euler = (math.radians(26), 0, math.radians(-14))
-    cz = z_hombro + 0.138
-    corona.location = (0.046, F - 0.026, cz)
-    bpy.ops.object.transform_apply(rotation=True, location=True)
-    B.asignar_material(corona, mt["maderacruz"])
-    partes.append(corona)
-
-    # potencias
-    pot = []
-    for i in range(3):
-        a = math.radians(-46 + i * 46)
-        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.016, radius2=0.0, depth=0.145)
-        p = bpy.context.active_object
-        p.name = f"Potencia_{i}"
-        p.rotation_euler = (math.radians(-18), 0, a)
-        p.location = (0.046 + math.sin(a) * 0.060, F - 0.052,
-                      cz + 0.078)
-        bpy.ops.object.transform_apply(rotation=True, location=True)
-        B.asignar_material(p, mt["oro"])
-        pot.append(p)
-    partes.append(B.unir(pot, "Potencias"))
-    return partes
-
-
-def _pano_pureza(name):
-    """Paño de pureza: tela anudada a la cadera, con vuelo a un lado."""
-    verts, faces = [], []
-    segs_a, segs_v = 24, 9
-    for j in range(segs_v + 1):
-        v = j / segs_v
-        for i in range(segs_a + 1):
-            t = i / segs_a
-            a = math.radians(-160) + math.radians(320) * t
-            r = 0.104 + 0.028 * v + 0.030 * math.sin(t * math.pi)
-            vuelo = max(0.0, math.sin(a + 1.1)) * 0.16 * v
-            z = -v * (0.21 + vuelo * 1.6)
-            pliegue = math.sin(t * math.pi * 9.0) * 0.012 * (0.3 + 0.7 * v)
-            verts.append(((math.cos(a) * (r + pliegue)),
-                          (math.sin(a) * (r + pliegue) * 0.66),
-                          z))
-    for j in range(segs_v):
-        for i in range(segs_a):
-            a = j * (segs_a + 1) + i
-            faces.append((a, a + 1, a + segs_a + 2, a + segs_a + 1))
-    obj = B.nuevo_objeto(name, verts, faces)
-    B.engrosar(obj, 0.006, 0.0)
-    B.suavizar(obj, 50)
-    return obj
+    w = lambda p: {"x": 1.0}; z_pie = Z_CANASTO_TOP + .10; esc = .755
+    T = Matrix.Translation(V((0, -.115, z_pie + .33))) @ Matrix.Scale(esc, 4)
+    cz = G.Figura(); mc = mt["maderacruz"]; z_br = (T @ V((0, 0, 1.585))).z
+    arbol = lambda a, t: .05 * math.sin(a * 3 + t * 9)
+    cz.tubo([(V((0, 0, z_pie + (Z_CRUZ_TOP - z_pie) * k / 9)), .058, .052) for k in range(10)], mc, w, n=12, pliegue=arbol)
+    cz.tubo([(V((-.72 + 1.44 * k / 9, 0, z_br)), .052, .046) for k in range(10)], mc, w, n=12, arriba=(0, -1, 0), pliegue=arbol)
+    cz.tubo([(V((-.13, -.066, Z_CRUZ_TOP - .12)), .012, .055), (V((.13, -.066, Z_CRUZ_TOP - .12)), .012, .055)], mt["pano"], w, n=4, arriba=(0, -.7, .7))
+    F = G.Figura(); K = lambda x, y, z: V((x, y, z))
+    Mh = Matrix.Translation(K(-.055, -.085, 1.575)) @ Euler((math.radians(20), math.radians(-12), math.radians(-14))).to_matrix().to_4x4()
+    piel = M3.piel_en("PielCristo", T @ Mh, (.50, .31, .20), barba=.75, labio=(.26, .10, .08), ceja=(.04, .025, .015), cerrado=True)
+    F_p = G.cabeza(F, (0, 0, 0), piel, w, ancho=.92); G.pelo(F, F_p, mt["pelo"], w, largo=.24, entradas=.05)
+    F.tubo([(K(0, -.085, -.070), .034, .016), (K(0, -.088, -.105), .034, .022), (K(0, -.080, -.140), .022, .018), (K(0, -.074, -.168), .006, .006)], mt["pelo"], w, n=10, pliegue=lambda a, t: .12 * math.sin(a * 5 + t * 5))
+    for k in range(3): F.tubo([(K(math.sin(a) * (.092 + .006 * math.sin(a * 5 + k * 2)), -math.cos(a) * .112, .058 + .012 * math.sin(a * 4 + k * 2.1) + .008 * k), .006, .006) for a in [2 * math.pi * q / 24 for q in range(25)]], mt["espino"], w, n=5, arriba=(0, 0, 1))
+    for k in range(26):
+        a = k * 2.4; u = K(math.sin(a), -math.cos(a), .5 * math.sin(k * 3)); q = K(math.sin(a) * .094, -math.cos(a) * .114, .064)
+        F.tubo([(q, .004, .004), (q + u * .034, .0005, .0005)], mt["espino"], w, n=4, arriba=(0, 0, 1))
+    for g in (-50, 0, 50):    # potencias
+        a = math.radians(g); u = K(math.sin(a), .25, math.cos(a)).normalized(); q = K(math.sin(a) * .07, .03, .10)
+        F.tubo([(q, .010, .003), (q + u * .07, .026, .003), (q + u * .10, .012, .003), (q + u * .125, .030, .003), (q + u * .15, .002, .002)], mt["oro"], w, n=5, arriba=(0, 1, 0))
+    F.v = [Mh @ p for p in F.v]
+    # torso: torax levantado, vientre hundido, caderas
+    F.tubo([(K(0, .0, .86), .135, .105), (K(.0, .0, .95), .150, .112), (K(0, -.004, 1.02), .135, .098), (K(0, -.004, 1.09), .124, .084), (K(0, -.012, 1.16), .134, .092), (K(0, -.026, 1.24), .152, .112),
+            (K(0, -.030, 1.33), .166, .118), (K(0, -.020, 1.40), .166, .100), (K(0, -.012, 1.445), .125, .078), (K(-.01, -.03, 1.49), .058, .058), (K(-.03, -.055, 1.54), .050, .054)],
+           piel, w, n=28, pliegue=lambda a, t: (.022 * math.sin(t * 62) * math.exp(-((t - .52) / .10) ** 2) * abs(math.cos(a)) + .030 * math.exp(-((t - .64) / .05) ** 2) * max(0, math.sin(a)) * abs(math.sin(a * 2)) - .02 * math.exp(-((math.sin(a) - 1) / .02) ** 2) * S(.1, .3, t)))
+    for l, s in (("Left", 1), ("Right", -1)):
+        H, E, W = K(.170 * s, -.010, 1.405), K(.425 * s, .010, 1.500), K(.675 * s, .035, 1.590)
+        d = [(H + K(-.09 * s, 0, -.030), .058, .060), (H, .056, .058), (H.lerp(E, .3), .046, .048), (H.lerp(E, .6), .045, .047), (E, .037, .038), (E.lerp(W, .25), .041, .039), (E.lerp(W, .65), .033, .030), (W, .026, .022)]
+        F.tubo(d, piel, w, n=14, arriba=(0, -1, 0)); G.mano(F, W, (s, .05, .25), (0, -1, 0), s, piel, "x", cerrada=.42, r=.92)
+        F.tubo([(W + K(.05 * s, -.028, .012), .012, .012), (W + K(.05 * s, -.045, .012), .015, .015), (W + K(.05 * s, -.052, .012), .004, .004)], mt["espino"], w, n=8, arriba=(0, 0, 1))
+        ad = 0 if s > 0 else -.050      # la pierna derecha cruza por delante
+        A, Kn, C = K(.080 * s, 0, .90), K(.060 * s - .02, -.115 + ad * .5, .50), K(.012 * s, .02 + ad, .115)
+        F.tubo([(A, .085, .088), (A.lerp(Kn, .3), .078, .082), (A.lerp(Kn, .7), .062, .064), (Kn, .052, .056), (Kn.lerp(C, .22), .050, .056), (Kn.lerp(C, .5), .046, .052), (Kn.lerp(C, .85), .031, .034), (C, .032, .036)], piel, w, n=14)
+        F.tubo([(C + K(0, .030, .0), .026, .028), (C + K(0, -.01, -.03), .034, .036), (C + K(0, -.05, -.10), .040, .024), (C + K(0, -.07, -.155), .038, .016), (C + K(0, -.08, -.18), .020, .008)], piel, w, n=12, arriba=(0, -1, .3))
+    # pano de pureza, con nudo y caida al costado
+    pl = lambda a, t: .035 * math.sin(a * 3 + t * 16) + .02 * math.sin(a * 7 - t * 9)
+    F.tubo([(K(0, 0, .985), .140, .104), (K(0, 0, .990), .156, .120), (K(0, -.005, .93), .172, .138), (K(0, -.014, .86), .178, .152), (K(-.004, -.025, .78), .170, .156), (K(-.006, -.03, .725), .158, .148), (K(-.006, -.03, .73), .140, .130)], mt["pano"], w, n=36, pliegue=pl)
+    F.tubo([(K(.16, -.02, .985), .02, .03), (K(.185, -.03, .955), .045, .045), (K(.19, -.03, .915), .03, .035)], mt["pano"], w, n=12, pliegue=pl)
+    F.tubo([(K(.185, -.03, .94), .020, .030), (K(.215, -.04, .84), .030, .062), (K(.225, -.03, .70), .028, .080), (K(.215, -.02, .56), .022, .070), (K(.21, -.02, .52), .010, .050)], mt["pano"], w, n=16, pliegue=lambda a, t: .22 * math.sin(a * 4 + t * 5))
+    F.v = [T @ p for p in F.v]
+    return [cz.objeto("Cruz"), F.objeto("Cristo")]
 
 
 # ----------------------------------------------------------------- montaje
@@ -435,7 +291,7 @@ def main():
     partes = []
     partes += P.parihuela(mt, ANCHO, LARGO, Z_PARIHUELA, trabajaderas=7)
     partes += P.respiraderos(mt, ANCHO, LARGO, Z_RESP, ALTO_RESP,
-                             forma='REDONDO', material="oro", paso_hueco=0.185)
+                             forma='GOTICO', material="orotalla", paso_hueco=0.185)
     partes += P.faldones(mt, ANCHO, LARGO, 0.13, Z_FALDON)
     partes += P.maniguetas(mt, ANCHO, LARGO, z=0.30, material="oro")
     partes += P.llamador(mt, LARGO, z=0.30)
@@ -445,23 +301,25 @@ def main():
     partes += cristo(mt)
 
     paso = B.unir(partes, "PasoDeMisterio")
+    B.orientar(paso)
     info = gexport.informe(paso)
     print(f"[PASO] {info['triangulos']} triangulos, {info['vertices']} vertices, "
           f"{info['materiales']} materiales")
     alto = max((paso.matrix_world @ Vector(c)).z for c in paso.bound_box)
     print(f"[PASO] altura total desde la parihuela = {alto:.3f} m (objetivo 3.050)")
 
-    size = 512 if QUICK else 2048
-    gbake.desplegar(paso, margen=0.004, angulo=66)
-    rutas = gbake.hornear(paso, "PasoMisterio",
-                          os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
-                          size=size, ao_samples=8 if QUICK else 48)
-    for k, v in rutas.items():
-        print(f"[TEX] {k}: {os.path.basename(v)}")
+    if not VER:
+        size = 512 if QUICK else 2048
+        gbake.desplegar(paso, margen=0.004, angulo=66)
+        rutas = gbake.hornear(paso, "PasoMisterio",
+                              os.path.join(PROY, "Assets", "Resources", "Art", "Textures"),
+                              size=size, ao_samples=8 if QUICK else 48)
+        for k, v in rutas.items():
+            print(f"[TEX] {k}: {os.path.basename(v)}")
 
-    gexport.guardar_blend(os.path.join(RAIZ, "blend", "paso_misterio.blend"))
-    gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
-                                              "PasoMisterio.fbx"))
+        gexport.guardar_blend(os.path.join(RAIZ, "blend", "paso_misterio.blend"))
+        gexport.exportar_fbx([paso], os.path.join(PROY, "Assets", "Resources", "Art", "Models",
+                                                  "PasoMisterio.fbx"))
     grender.preview([paso], os.path.join(RAIZ, "previews", "paso_misterio_estudio.png"),
                     angulo=36, elevacion=12, samples=12 if QUICK else 40)
     grender.preview([paso], os.path.join(RAIZ, "previews", "paso_misterio_noche.png"),

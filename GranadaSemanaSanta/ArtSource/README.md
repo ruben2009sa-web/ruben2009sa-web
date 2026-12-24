@@ -23,14 +23,23 @@ pliegues de la tela.
 ArtSource/
 ├── scripts/
 │   ├── lib/
-│   │   ├── gmat.py      materiales PBR por nodos (oro, plata, terciopelo,
-│   │   │                bordado, madera, cera, flores, piel, piedra)
-│   │   ├── gbuild.py    torneado, molduras, calados, biseles, pliegues
+│   │   ├── gfigura.py   figuras por secciones: UV y pesos calculados, cabezas, manos
+│   │   ├── gmat3.py     materiales a escala real (tejidos, piel, oro tallado, bordado)
+│   │   ├── gmat.py      materiales de arquitectura (piedra, teja, madera, enfoscado)
+│   │   ├── gbuild.py    torneado, molduras, calados, biseles, pliegues, normales
+│   │   ├── gpaso.py     piezas comunes a los dos pasos
+│   │   ├── garq.py      muros, ventanas, portadas, tejados
 │   │   ├── gbake.py     horneado a mapas de imagen
-│   │   ├── gexport.py   FBX para Unity y .blend original
-│   │   └── grender.py   vistas previas (de estudio y nocturnas)
-│   ├── paso_palio.py    el paso de palio completo
-│   └── revisar_piezas.py  renderiza piezas sueltas para revisarlas
+│   │   ├── gexport.py   FBX, niveles de detalle y .blend original
+│   │   └── grender.py   vistas previas
+│   ├── paso_palio.py · paso_misterio.py · iglesia_san_pedro.py
+│   ├── fachadas_granada.py · personajes.py
+│   ├── dibujar_relieves.py     dibujos de bordado y talla
+│   ├── empaquetar_texturas.py  metalicidad + suavizado en un mapa
+│   ├── revisar_piezas.py       renderiza piezas sueltas
+│   ├── revisar_caras.py        pinta de rojo lo que Unity no dibujaria
+│   └── revisar_puerta.py       rayos por la puerta de la iglesia
+├── texturas/            dibujos de relieve y mapas sin empaquetar
 ├── blend/               archivos .blend originales y editables
 └── previews/            vistas previas renderizadas
 ```
@@ -41,7 +50,8 @@ Los materiales se construyen como procedurales (vetas de la madera, pelo del
 terciopelo, rayado del bruñido del pan de oro, hilo del bordado) y despues se
 **hornean a mapas de imagen**. A Unity no llega ni un nodo procedural.
 
-Para cada modelo se hornean cinco mapas:
+Para cada modelo se hornean cinco mapas, y uno de emision si tiene llamas o ventanas
+encendidas. (Con `-- --ver` los scripts solo renderizan, sin hornear.)
 
 | Mapa | Como se obtiene |
 |---|---|
