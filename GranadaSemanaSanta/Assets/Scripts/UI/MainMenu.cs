@@ -23,6 +23,7 @@ namespace Granada.UI
         GameConfig _config;
         QualityTier _tier;
         GameMode _mode = GameMode.Procesion;
+        Granada.Paso.PasoKind _paso = Granada.Paso.PasoKind.Palio;
 
         static readonly Color Back = new Color(0.035f, 0.04f, 0.065f, 0.97f);
         static readonly Color Btn = new Color(0.14f, 0.15f, 0.22f, 1f);
@@ -100,6 +101,21 @@ namespace Granada.UI
                                 new Vector2(-440f, y - 112f), new Vector2(440f, y - 88f), "Blurb" + i);
             }
 
+            // --- que paso se saca ---
+            Text rotulo = null;
+            var elegir = UiFactory.TouchButton(p, "PASO: PALIO", Btn, Txt,
+                                  new Vector2(1f, 1f), new Vector2(1f, 1f),
+                                  new Vector2(-380f, -130f), new Vector2(-40f, -50f),
+                                  () =>
+                                  {
+                                      bool palio = _paso == Granada.Paso.PasoKind.Palio;
+                                      _paso = palio ? Granada.Paso.PasoKind.Misterio
+                                                    : Granada.Paso.PasoKind.Palio;
+                                      _config.Paso = _paso;
+                                      rotulo.text = palio ? "PASO: MISTERIO" : "PASO: PALIO";
+                                  }, 26);
+            rotulo = elegir.GetComponentInChildren<Text>();
+
             // --- quality ---
             UiFactory.Label(p, "Calidad gráfica", 24, TextAnchor.MiddleRight, Dim,
                             new Vector2(0f, 0f), new Vector2(0f, 0f),
@@ -124,6 +140,7 @@ namespace Granada.UI
         {
             _tier = tier;
             _config = GameConfig.For(tier);
+            _config.Paso = _paso;
             RefreshSummary();
         }
 

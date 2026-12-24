@@ -58,8 +58,13 @@ namespace Granada.UI
             Transform root = canvas.transform;
             hud.BuildInfoPanel(root);
             hud.BuildBanner(root);
-            hud.BuildMovementPad(root);
-            hud.BuildOrderPanel(root);
+            // Los mandos van en su propio grupo: en modo espectador se ocultan ellos, no la
+            // camara, el mapa ni el menu.
+            var mandos = UiFactory.Panel(root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                                         Color.clear, "Mandos");
+            hud._controlsGroup = mandos.gameObject.AddComponent<CanvasGroup>();
+            hud.BuildMovementPad(mandos);
+            hud.BuildOrderPanel(mandos);
             hud.BuildTopRight(root, map, route, paso);
 
             paso.OnOrder += hud.ShowOrder;
@@ -235,11 +240,6 @@ namespace Granada.UI
 
         public void SetControlsVisible(bool visible)
         {
-            if (_controlsGroup == null)
-            {
-                _controlsGroup = gameObject.GetComponent<CanvasGroup>();
-                if (_controlsGroup == null) _controlsGroup = gameObject.AddComponent<CanvasGroup>();
-            }
             _controlsGroup.alpha = visible ? 1f : 0f;
             _controlsGroup.interactable = visible;
             _controlsGroup.blocksRaycasts = visible;

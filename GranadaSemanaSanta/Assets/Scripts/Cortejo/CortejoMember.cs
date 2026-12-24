@@ -27,6 +27,7 @@ namespace Granada.Cortejo
         public MemberKind Kind;
         public Transform Root;
         public Transform Flame;
+        public Granada.Art.FiguraAnimada Figura;
 
         public float Ahead;        // metres in front of the paso; negative is behind
         public float Lateral;      // metres right of the centre line

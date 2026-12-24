@@ -39,7 +39,6 @@ namespace UnityEngine.UI
     using UnityEngine.Events;
     using UnityEngine.EventSystems;
 
-    public enum CanvasScalerMode { ConstantPixelSize, ScaleWithScreenSize, ConstantPhysicalSize }
     public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
     public enum TextAnchor2 { UpperLeft }
 
@@ -54,7 +53,8 @@ namespace UnityEngine.UI
 
     public class CanvasScaler : Behaviour
     {
-        public CanvasScalerMode uiScaleMode { get; set; }
+        public enum ScaleMode { ConstantPixelSize, ScaleWithScreenSize, ConstantPhysicalSize }
+        public ScaleMode uiScaleMode { get; set; }
         public Vector2 referenceResolution { get; set; }
         public float matchWidthOrHeight { get; set; }
         public float referencePixelsPerUnit { get; set; }

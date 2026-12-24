@@ -60,6 +60,7 @@ namespace Granada.Core
             {
                 var cfg = GameConfig.For(GameConfig.DetectTier());
                 cfg.Mode = StartMode;
+                cfg.Paso = Paso;
                 StartCoroutine(BuildWorld(StartMode, cfg));
                 return;
             }
@@ -96,7 +97,7 @@ namespace Granada.Core
             }
 
             Report("Preparando el paso…");
-            var spec = Paso == PasoKind.Palio ? PasoSpec.Palio() : PasoSpec.Misterio();
+            var spec = cfg.Paso == PasoKind.Palio ? PasoSpec.Palio() : PasoSpec.Misterio();
             spec.CostalerosPerTrabajadera = Mathf.Max(2, cfg.CostaleroCount / spec.Trabajaderas);
 
             var pasoGo = new GameObject("PasoController");
@@ -116,7 +117,8 @@ namespace Granada.Core
             yield return null;
 
             Report("Llamando a la banda…");
-            Vector3 bandArrival = city.Church.DoorPosition + city.Church.DoorForward * 34f;
+            Vector2 arriba = _route.PositionExtended(-34f);
+            Vector3 bandArrival = new Vector3(arriba.x, 0f, arriba.y);
             var band = BandManager.Build(_route, paso, cortejo, mats, cfg, _world.transform, bandArrival);
             yield return null;
 
@@ -176,9 +178,9 @@ namespace Granada.Core
         void BackToMenu()
         {
             if (_world != null) Destroy(_world);
-            var huds = FindObjectsOfType<MobileHUD>();
+            var huds = FindObjectsByType<MobileHUD>(FindObjectsSortMode.None);
             for (int i = 0; i < huds.Length; i++) Destroy(huds[i].gameObject);
-            var cams = FindObjectsOfType<ProcessionCamera>();
+            var cams = FindObjectsByType<ProcessionCamera>(FindObjectsSortMode.None);
             for (int i = 0; i < cams.Length; i++) Destroy(cams[i].gameObject);
 
             _world = null;

@@ -40,6 +40,7 @@ namespace Granada.EditorTools
         static void Build(bool appBundle)
         {
             GranadaProjectSetup.EnsureSceneInBuild();
+            GranadaArtSetup.Preparar();
 
             string folder = Path.Combine(Directory.GetCurrentDirectory(), "Builds");
             Directory.CreateDirectory(folder);
@@ -63,7 +64,10 @@ namespace Granada.EditorTools
                 Debug.Log("[Granada] Compilación correcta: " + output + " (" +
                           (report.summary.totalSize / (1024 * 1024)) + " MB)");
             else
+                {
                 Debug.LogError("[Granada] La compilación ha fallado: " + report.summary.result);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+            }
         }
     }
 }

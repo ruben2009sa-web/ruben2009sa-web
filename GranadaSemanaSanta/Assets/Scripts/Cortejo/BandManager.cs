@@ -36,6 +36,8 @@ namespace Granada.Cortejo
             public int File;
             public float Phase;
             public Vector3 ArriveFrom;
+            public FiguraAnimada Figura;
+            public bool Tambor;
         }
 
         readonly List<Musician> _band = new List<Musician>();
@@ -79,15 +81,20 @@ namespace Granada.Cortejo
                     var m = new GameObject("Musico_" + r + "_" + f);
                     m.transform.SetParent(go.transform, false);
 
-                    // El modelo de musico ya trae uniforme, gorra e instrumento.
-                    bool conModelo = ArtLibrary.Instanciar("Musico", m.transform,
-                                                           Vector3.zero, Quaternion.identity,
-                                                           cfg.Shadows) != null;
+                    // Dos modelos: viento-metal y percusion, cada uno con su instrumento.
+                    bool tambor = inst == Instrument.CajaTambor || inst == Instrument.BomboGrande ||
+                                  inst == Instrument.Platillos;
+                    GameObject modelo = ArtLibrary.Instanciar(tambor ? "MusicoTambor" : "MusicoCorneta",
+                                                              m.transform, Vector3.zero,
+                                                              Quaternion.identity, cfg.Shadows);
+                    bool conModelo = modelo != null;
                     if (conModelo)
                     {
                         band._band.Add(new Musician
                         {
                             Root = m.transform,
+                            Figura = FiguraAnimada.Poner(modelo),
+                            Tambor = tambor,
                             LeftArm = m.transform,
                             RightArm = m.transform,
                             Instrument = inst,
@@ -125,6 +132,8 @@ namespace Granada.Cortejo
                     });
                 }
             }
+            // Aparecen lejos, calle arriba, y llegan andando.
+            for (int i = 0; i < band._band.Count; i++) band._band[i].Root.position = band._band[i].ArriveFrom;
             return band;
         }
 
@@ -181,9 +190,9 @@ namespace Granada.Cortejo
                 else
                 {
                     float behind = DistanceBehindPaso + m.Rank * 1.25f;
-                    float d = Mathf.Clamp(_cortejo.PasoRouteDistance - behind, 0f, _route.TotalLength);
-                    Vector2 p = _route.PositionAt(d);
-                    Vector2 dir = _route.DirectionAt(d, 8f);
+                    float d = Mathf.Min(_cortejo.PasoRouteDistance - behind, _route.TotalLength);
+                    Vector2 p = _route.PositionExtended(d);
+                    Vector2 dir = _route.DirectionAt(Mathf.Max(d, 12f), 8f);
                     Vector2 nrm = new Vector2(dir.y, -dir.x);
                     float lateral = (m.File - 1.5f) * 1.05f;
                     Vector2 at = p + nrm * lateral;
@@ -191,9 +200,10 @@ namespace Granada.Cortejo
                     heading = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
                 }
 
+                Vector3 antes = m.Root.position; antes.y = 0f;
                 // Musicians walk to their place rather than snapping to it.
                 m.Root.position = Vector3.MoveTowards(m.Root.position, target,
-                    (State == BandState.Colocandose ? 2.4f : 6f) * dt);
+                    (State == BandState.Colocandose ? 1.8f : 3f) * dt);
                 if (State != BandState.Llegando)
                     m.Root.rotation = Quaternion.Euler(0f, heading, 0f);
 
@@ -202,8 +212,17 @@ namespace Granada.Cortejo
                     State = BandState.Esperando;
 
                 // --- animation ---
+                Vector3 ahora = m.Root.position; ahora.y = 0f;
+                if (m.Figura != null)
+                {
+                    bool anda = (ahora - antes).magnitude > 0.1f * dt;
+                    m.Figura.Andar((marching ? walkPhase : Time.time * 0.9f) + m.Phase, anda ? 16f : 0f);
+                    if (State == BandState.Tocando) m.Figura.Tocar(BeatCount + BeatPhase, m.Tambor);
+                    m.Root.position = ahora;
+                    continue;
+                }
                 float bob = marching ? Mathf.Abs(Mathf.Sin((walkPhase + m.Phase) * Mathf.PI * 2f)) * 0.03f : 0f;
-                m.Root.position = new Vector3(m.Root.position.x, bob, m.Root.position.z);
+                m.Root.position = new Vector3(ahora.x, bob, ahora.z);
 
                 AnimateInstrument(m, dt);
             }
@@ -211,11 +230,6 @@ namespace Granada.Cortejo
 
         void AnimateInstrument(Musician m, float dt)
         {
-            // Con el modelo completo los "brazos" apuntan al propio raiz: animar
-            // ahi giraria al musico entero. La animacion por huesos llega cuando
-            // Unity tenga sus controladores (ver GranadaArtSetup).
-            if (m.LeftArm == m.Root) return;
-
             bool playing = State == BandState.Tocando;
             float beat = (BeatPhase + m.Phase) * Mathf.PI * 2f;
 

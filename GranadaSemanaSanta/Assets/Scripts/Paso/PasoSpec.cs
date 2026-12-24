@@ -26,12 +26,15 @@ namespace Granada.Paso
 
         public float CanastillaHeight = 0.86f;
         public float VaralHeight = 2.20f;    // from the top of the canastilla to the palio roof
+        /// <summary>De la canastilla al punto mas alto: techo de palio o remate de la cruz.</summary>
+        public float RemateHeight { get { return Kind == PasoKind.Palio ? VaralHeight : 2.10f; } }
+
         public float TotalHeightCarried
         {
             get
             {
                 float top = CarryHeight + CanastillaHeight;
-                return Kind == PasoKind.Palio ? top + VaralHeight : top + 2.30f;
+                return top + RemateHeight;
             }
         }
 

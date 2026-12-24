@@ -22,6 +22,12 @@ namespace UnityEngine
         public static void DestroyImmediate(Object o) { }
         public static void DontDestroyOnLoad(Object o) { }
         public static T Instantiate<T>(T original) where T : Object { return original; }
+        public static T Instantiate<T>(T original, Transform parent) where T : Object { return original; }
+        public static T Instantiate<T>(T original, Transform parent, bool worldPositionStays) where T : Object { return original; }
+        public static T Instantiate<T>(T original, Vector3 position, Quaternion rotation) where T : Object { return original; }
+        public static T Instantiate<T>(T original, Vector3 position, Quaternion rotation, Transform parent) where T : Object { return original; }
+        public static T FindFirstObjectByType<T>() where T : Object { return null; }
+        public static T[] FindObjectsByType<T>(FindObjectsSortMode m) where T : Object { return new T[0]; }
         public static T[] FindObjectsOfType<T>() where T : Object { return new T[0]; }
         public static T FindObjectOfType<T>() where T : Object { return null; }
         public static bool operator ==(Object a, Object b) { return ReferenceEquals(a, b); }
@@ -33,6 +39,8 @@ namespace UnityEngine
     }
 
     public enum Space { World, Self }
+    public enum FindObjectsSortMode { None, InstanceID }
+    public enum MaterialGlobalIlluminationFlags { None, RealtimeEmissive, BakedEmissive }
     public enum HideFlags { None, HideInHierarchy, DontSave }
     public enum RuntimePlatform { Android, IPhonePlayer, WindowsEditor, OSXEditor, LinuxEditor, WindowsPlayer }
     public enum SystemLanguage { Spanish, English, Unknown }
@@ -58,6 +66,7 @@ namespace UnityEngine
         public T GetComponent<T>() where T : Component { return gameObject != null ? gameObject.GetComponent<T>() : null; }
         public T GetComponentInChildren<T>() where T : Component { return GetComponent<T>(); }
         public T[] GetComponentsInChildren<T>() where T : Component { return new T[0]; }
+        public T[] GetComponentsInChildren<T>(bool inactive) where T : Component { return new T[0]; }
         public T AddComponent<T>() where T : Component, new() { return gameObject.AddComponent<T>(); }
         public string tag { get; set; }
     }
@@ -96,6 +105,7 @@ namespace UnityEngine
         public void LookAt(Transform target) { }
         public Vector3 TransformPoint(Vector3 p) { return position + p; }
         public Vector3 InverseTransformPoint(Vector3 p) { return p - position; }
+        public Vector3 InverseTransformVector(Vector3 p) { return p; }
         public Vector3 TransformDirection(Vector3 d) { return d; }
         public Vector3 InverseTransformDirection(Vector3 d) { return d; }
         public Transform Find(string n) { return null; }
@@ -238,13 +248,23 @@ namespace UnityEngine
 
     public static class Resources
     {
-        public static T Load<T>(string path) where T : Object { return null; }
+        /// Con Raiz puesta devuelve los recursos que existan en disco, para probar tambien
+        /// el camino con modelos y no solo el de respaldo.
+        public static string Raiz;
+        public static T Load<T>(string path) where T : Object
+        {
+            if (Raiz == null) return null;
+            string p = System.IO.Path.Combine(Raiz, path);
+            if (typeof(T) == typeof(GameObject) && System.IO.File.Exists(p + ".fbx")) return (T)(Object)new GameObject(path);
+            if (typeof(T) == typeof(TextAsset) && System.IO.File.Exists(p + ".json")) return (T)(Object)new TextAsset(System.IO.File.ReadAllText(p + ".json"));
+            return null;
+        }
         public static Object Load(string path) { return null; }
         public static T GetBuiltinResource<T>(string path) where T : Object { return null; }
         public static void UnloadUnusedAssets() { }
     }
 
-    public class TextAsset : Object { public string text { get { return ""; } } public byte[] bytes { get { return new byte[0]; } } }
+    public class TextAsset : Object { readonly string _t = ""; public TextAsset() { } public TextAsset(string t) { _t = t; } public string text { get { return _t; } } public byte[] bytes { get { return new byte[0]; } } }
 
     public class Texture : Object
     {
@@ -288,6 +308,8 @@ namespace UnityEngine
         public Color color { get; set; }
         public Shader shader { get; set; }
         public int renderQueue { get; set; }
+        public bool enableInstancing { get; set; }
+        public MaterialGlobalIlluminationFlags globalIlluminationFlags { get; set; }
         public bool HasProperty(string n) { return true; }
         public void SetFloat(string n, float v) { }
         public void SetColor(string n, Color v) { }

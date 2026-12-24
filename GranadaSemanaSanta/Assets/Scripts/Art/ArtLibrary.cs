@@ -1,148 +1,125 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Granada.Core;
 using Granada.Util;
 
 namespace Granada.Art
 {
     /// <summary>
-    /// Carga los modelos y las texturas producidos en Blender.
+    /// Carga los modelos producidos en Blender (Resources/Art/Models) con su material.
     ///
-    /// Los FBX viven en Resources/Art/Models y sus mapas en Resources/Art/Textures.
-    /// Unity no los liga solo — el horneado produce PNG sueltos, no texturas
-    /// embebidas — asi que aqui se construye el material y se asigna a todos los
-    /// renderers del modelo.
-    ///
-    /// Todo se cachea: un paso, una iglesia o un nazareno se cargan una vez y se
-    /// instancian tantas veces como haga falta.
+    /// Ejes: con la exportacion FBX habitual, un punto (x, y, z) de Blender aparece en
+    /// Unity como (-x, z, -y). Lo que mira a -Y en Blender mira a +Z en Unity.
     /// </summary>
     public static class ArtLibrary
     {
         const string RutaModelos = "Art/Models/";
         const string RutaTexturas = "Art/Textures/";
+        const string RutaMateriales = "Art/Materials/Mat_";
 
         static readonly Dictionary<string, GameObject> _modelos = new Dictionary<string, GameObject>();
         static readonly Dictionary<string, Material> _materiales = new Dictionary<string, Material>();
-        static bool _avisado;
 
-        /// <summary>True si los recursos de Blender estan presentes en el proyecto.</summary>
-        public static bool Disponible(string nombre)
-        {
-            return Modelo(nombre) != null;
-        }
+        public static bool Disponible(string nombre) { return Modelo(nombre) != null; }
 
         public static GameObject Modelo(string nombre)
         {
-            GameObject cacheado;
-            if (_modelos.TryGetValue(nombre, out cacheado)) return cacheado;
-
-            var prefab = Resources.Load<GameObject>(RutaModelos + nombre);
-            _modelos[nombre] = prefab;
-            if (prefab == null && !_avisado)
-            {
-                _avisado = true;
-                Debug.LogWarning("[Granada] No se encuentran los modelos en Resources/" +
-                                 RutaModelos + ". El juego seguira con la geometria " +
-                                 "generada por codigo, que es la version de respaldo.");
-            }
-            return prefab;
+            GameObject g;
+            if (_modelos.TryGetValue(nombre, out g)) return g;
+            g = Resources.Load<GameObject>(RutaModelos + nombre);
+            _modelos[nombre] = g;
+            if (g == null)
+                Debug.LogWarning("[Granada] Falta el modelo " + nombre + ": se usa geometria de respaldo.");
+            return g;
         }
 
         /// <summary>
-        /// Material PBR del modelo: color base, metalicidad+suavizado empaquetados,
-        /// normales y oclusion. Si falta el shader Standard se cae a uno movil.
+        /// El material preparado por el editor (GranadaArtSetup). Hace falta que sea un
+        /// asset: las variantes del shader Standard que nadie referencia se eliminan al
+        /// compilar el APK. Montarlo aqui es solo el respaldo para probar en el editor.
         /// </summary>
         public static Material Material(string nombre)
         {
-            Material cacheado;
-            if (_materiales.TryGetValue(nombre, out cacheado)) return cacheado;
-
-            var albedo = Resources.Load<Texture2D>(RutaTexturas + nombre + "_Albedo");
-            if (albedo == null)
+            Material m;
+            if (_materiales.TryGetValue(nombre, out m)) return m;
+            m = Resources.Load<Material>(RutaMateriales + nombre);
+            if (m == null)
             {
-                _materiales[nombre] = null;
-                return null;
+                var shader = Shader.Find("Standard");
+                if (shader != null)
+                {
+                    m = new Material(shader) { name = "Mat_" + nombre };
+                    Configurar(m, s => Resources.Load<Texture2D>(RutaTexturas + nombre + s));
+                }
             }
+            _materiales[nombre] = m;
+            return m;
+        }
 
-            Shader shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Mobile/Diffuse");
-            var mat = new Material(shader) { name = "Mat_" + nombre };
-            mat.SetTexture("_MainTex", albedo);
-
-            var metal = Resources.Load<Texture2D>(RutaTexturas + nombre + "_MetallicSmoothness");
-            if (metal != null && mat.HasProperty("_MetallicGlossMap"))
+        /// <summary>Asigna los mapas horneados a un material Standard. Lo usa tambien el editor.</summary>
+        public static void Configurar(Material m, System.Func<string, Texture2D> cargar)
+        {
+            m.SetTexture("_MainTex", cargar("_Albedo"));
+            var metal = cargar("_MetallicSmoothness");
+            if (metal != null)
             {
-                mat.SetTexture("_MetallicGlossMap", metal);
-                mat.EnableKeyword("_METALLICGLOSSMAP");
-                if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 1f);
+                m.SetTexture("_MetallicGlossMap", metal);
+                m.SetFloat("_GlossMapScale", 1f);
+                m.EnableKeyword("_METALLICGLOSSMAP");
             }
-
-            var normal = Resources.Load<Texture2D>(RutaTexturas + nombre + "_Normal");
-            if (normal != null && mat.HasProperty("_BumpMap"))
+            var normal = cargar("_Normal");
+            if (normal != null) { m.SetTexture("_BumpMap", normal); m.EnableKeyword("_NORMALMAP"); }
+            var ao = cargar("_AO");
+            if (ao != null) m.SetTexture("_OcclusionMap", ao);
+            var luz = cargar("_Emission");
+            if (luz != null)
             {
-                mat.SetTexture("_BumpMap", normal);
-                mat.EnableKeyword("_NORMALMAP");
+                m.SetTexture("_EmissionMap", luz);
+                m.SetColor("_EmissionColor", Color.white * 2.2f);
+                m.EnableKeyword("_EMISSION");
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
-
-            var ao = Resources.Load<Texture2D>(RutaTexturas + nombre + "_AO");
-            if (ao != null && mat.HasProperty("_OcclusionMap"))
-            {
-                mat.SetTexture("_OcclusionMap", ao);
-                mat.EnableKeyword("_OCCLUSIONMAP");
-            }
-
-            Object.DontDestroyOnLoad(mat);
-            _materiales[nombre] = mat;
-            return mat;
+            m.enableInstancing = true;
         }
 
         /// <summary>
-        /// Instancia un modelo con su material ya puesto. Devuelve null si el
-        /// recurso no esta, para que quien llame use su respaldo procedural.
+        /// Instancia un modelo dentro de un contenedor colocado en coordenadas LOCALES del
+        /// padre. El contenedor es necesario: la raiz de un FBX trae su propia rotacion y
+        /// escala de conversion de ejes, y escribir encima de ella tumba el modelo.
+        /// Devuelve null si falta el recurso.
         /// </summary>
-        public static GameObject Instanciar(string nombre, Transform padre,
-                                            Vector3 posicion, Quaternion rotacion,
-                                            bool sombras = true)
+        public static GameObject Instanciar(string nombre, Transform padre, Vector3 posicionLocal,
+                                            Quaternion rotacionLocal, bool sombras = true)
         {
             var prefab = Modelo(nombre);
             if (prefab == null) return null;
 
-            var go = Object.Instantiate(prefab, posicion, rotacion, padre);
-            go.name = nombre;
-            AplicarMaterial(go, nombre, sombras);
-            return go;
-        }
+            var caja = new GameObject(nombre);
+            caja.transform.SetParent(padre, false);
+            caja.transform.localPosition = posicionLocal;
+            caja.transform.localRotation = rotacionLocal;
+            var go = Object.Instantiate(prefab, caja.transform, false);
 
-        public static void AplicarMaterial(GameObject go, string nombre, bool sombras = true)
-        {
             var mat = Material(nombre);
-            var renderers = go.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rs.Length; i++)
             {
-                if (mat != null) renderers[i].sharedMaterial = mat;
-                renderers[i].shadowCastingMode = sombras
-                    ? UnityEngine.Rendering.ShadowCastingMode.On
-                    : UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderers[i].receiveShadows = sombras;
+                if (mat != null)
+                {
+                    var mats = new Material[Mathf.Max(1, rs[i].sharedMaterials.Length)];
+                    for (int k = 0; k < mats.Length; k++) mats[k] = mat;
+                    rs[i].sharedMaterials = mats;
+                }
+                rs[i].shadowCastingMode = sombras ? UnityEngine.Rendering.ShadowCastingMode.On
+                                                  : UnityEngine.Rendering.ShadowCastingMode.Off;
+                rs[i].receiveShadows = sombras;
             }
+            return caja;
         }
 
-        /// <summary>
-        /// Datos de colocacion que acompanyan a la iglesia: donde esta su
-        /// centroide en el mapa y donde cae la puerta dentro del modelo.
-        /// </summary>
         public static JsonValue Colocacion(string nombre)
         {
-            var texto = Resources.Load<TextAsset>(RutaModelos + nombre + ".placement");
-            if (texto == null) return null;
-            return JsonValue.Parse(texto.text);
-        }
-
-        public static void Limpiar()
-        {
-            _modelos.Clear();
-            _materiales.Clear();
-            _avisado = false;
+            var t = Resources.Load<TextAsset>(RutaModelos + nombre + ".placement");
+            return t == null ? null : JsonValue.Parse(t.text);
         }
     }
 }

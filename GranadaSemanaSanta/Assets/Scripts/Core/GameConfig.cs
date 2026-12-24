@@ -25,6 +25,7 @@ namespace Granada.Core
     {
         public QualityTier Tier = QualityTier.Medium;
         public GameMode Mode = GameMode.Procesion;
+        public Granada.Paso.PasoKind Paso = Granada.Paso.PasoKind.Palio;
 
         // --- world ---
         public float BuildRadius = 420f;         // metres of city generated around the route

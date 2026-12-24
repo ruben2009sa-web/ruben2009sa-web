@@ -190,6 +190,34 @@ public static class Harness
               tall.ToString("0.00") + " m -> " + p2.TopHeight.ToString("0.00") + " m)");
 
         Console.WriteLine();
+        Console.WriteLine("=== 6. La salida, con los modelos ===");
+        UnityEngine.Resources.Raiz = Path.GetDirectoryName(Path.GetFullPath(path));
+        foreach (var esp in new[] { PasoSpec.Palio(), PasoSpec.Misterio() })
+        {
+            var ciudad = CityBuilder.Build(map, mats, cfg, route);
+            var igl = ciudad.Church;
+            var puerta = new Vector2(igl.DoorPosition.x, igl.DoorPosition.z);
+            Check(Vector2.Distance(puerta, route.PositionAt(0f)) < 2.5f, esp.Kind + ": la puerta del modelo cae en el inicio del recorrido");
+            Check(esp.TotalHeightCarried > igl.DoorHeight && esp.TotalHeightCarried - esp.ArriarDrop < igl.DoorHeight - 0.1f,
+                  esp.Kind + ": de pie no cabe (" + esp.TotalHeightCarried.ToString("0.00") + "), de rodillas si");
+            var ps = new PasoController { Spec = esp, Occupancy = ciudad.Occupancy };
+            Call(ps, "Awake");
+            var f = new Vector2(igl.DoorForward.x, igl.DoorForward.z);
+            ps.Teleport(new Vector2(igl.InteriorAnchor.x, igl.InteriorAnchor.z), Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg);
+            int golpes = 0; ps.OnBlockedByWall += () => golpes++;
+            ps.Give(Order.Levantar); for (int i = 0; i < 200; i++) Call(ps, "Update");
+            ps.Give(Order.DeRodillas); for (int i = 0; i < 200; i++) Call(ps, "Update");
+            ps.Give(Order.AndarNormal);
+            float fuera = -9f; int pasosSim = 0;
+            while (fuera < 3.3f && pasosSim++ < 20000) { Call(ps, "Update"); fuera = Vector2.Dot(ps.Position - puerta, f); }
+            Check(fuera >= 3.3f && golpes == 0, esp.Kind + ": sale recto por la puerta sin tocar muro (" + fuera.ToString("0.0") + " m, golpes " + golpes + ")");
+            ps.Give(Order.DeRodillas);
+            var cap = new PasoAutopilot { Paso = ps, Route = route, Active = true };
+            for (int i = 0; i < 60 * 400 && cap.RouteDistance < 60f; i++) { Call(cap, "Update"); Call(ps, "Update"); }
+            Check(cap.RouteDistance >= 60f, esp.Kind + ": revira a la Carrera del Darro y sigue (" + cap.RouteDistance.ToString("0") + " m, golpes " + golpes + ")");
+        }
+
+        Console.WriteLine();
         Console.WriteLine(_fail == 0 ? "=== TODAS LAS COMPROBACIONES CORRECTAS ==="
                                      : "=== " + _fail + " COMPROBACIONES HAN FALLADO ===");
         return _fail == 0 ? 0 : 1;

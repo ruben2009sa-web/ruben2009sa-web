@@ -108,15 +108,17 @@ namespace Granada.Cortejo
                 // cirio). Las insignias, estandartes y la presidencia siguen con
                 // la malla generada, porque lo que las distingue es la vara o el
                 // panyo que llevan, no el cuerpo.
-                if (kind == MemberKind.Nazareno &&
-                    ArtLibrary.Instanciar("Nazareno", go.transform, Vector3.zero,
-                                          Quaternion.identity, cfg.Shadows) != null)
+                GameObject modelo = kind == MemberKind.Nazareno
+                    ? ArtLibrary.Instanciar("Nazareno", go.transform, Vector3.zero,
+                                            Quaternion.identity, cfg.Shadows) : null;
+                if (modelo != null)
                 {
                     _members.Add(new CortejoMember
                     {
                         Kind = kind,
                         Root = go.transform,
                         Flame = null,
+                        Figura = FiguraAnimada.Poner(modelo),
                         Ahead = ahead,
                         Lateral = lateral,
                         PhaseOffset = rnd.Range(0f, 1f),
@@ -182,13 +184,21 @@ namespace Granada.Cortejo
                 var m = _members[i];
                 if (Mode == CortejoMode.Formando)
                 {
-                    m.Root.position = m.FormationPoint;
-                    m.Root.rotation = Quaternion.Euler(0f, m.FormationHeading, 0f);
-                    ApplyIdle(m, dt);
+                    // Llegan andando a su sitio y se quedan esperando.
+                    Vector3 falta = m.FormationPoint - m.Root.position; falta.y = 0f;
+                    bool llegando = falta.magnitude > 0.05f;
+                    m.Root.position = Vector3.MoveTowards(m.Root.position, m.FormationPoint, 1.5f * dt);
+                    float rumbo = llegando ? Mathf.Atan2(falta.x, falta.z) * Mathf.Rad2Deg : m.FormationHeading;
+                    m.Root.rotation = Quaternion.RotateTowards(m.Root.rotation, Quaternion.Euler(0f, rumbo, 0f), 180f * dt);
+                    if (m.Figura != null) m.Figura.Andar(Time.time * 0.9f + m.PhaseOffset, llegando ? 18f : 0f);
                     continue;
                 }
 
-                float d = Mathf.Clamp(_pasoDistance + m.Ahead, 0f, _route.TotalLength);
+                float d = _pasoDistance + m.Ahead;
+                // Al final del recorrido los tramos van entrando en la iglesia.
+                bool enLaCalle = d <= _route.TotalLength;
+                if (m.Root.gameObject.activeSelf != enLaCalle) m.Root.gameObject.SetActive(enLaCalle);
+                if (!enLaCalle) continue;
                 Vector2 p = _route.PositionAt(d);
                 Vector2 dir = _route.DirectionAt(d, 8f);
                 Vector2 nrm = new Vector2(dir.y, -dir.x);
@@ -198,6 +208,11 @@ namespace Granada.Cortejo
                 float bob = walking ? Mathf.Abs(Mathf.Sin(phase)) * 0.035f : 0f;
                 float roll = walking ? Mathf.Sin(phase) * 1.8f * m.Sway : Mathf.Sin(phase * 0.3f) * 0.4f;
 
+                if (m.Figura != null)
+                {
+                    m.Figura.Andar(_walkPhase + m.PhaseOffset, walking ? 13f : 0f);
+                    bob = 0f; roll = 0f;
+                }
                 m.Root.position = new Vector3(at.x, bob, at.y);
 
                 float heading = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
@@ -210,28 +225,23 @@ namespace Granada.Cortejo
             }
         }
 
-        void ApplyIdle(CortejoMember m, float dt)
-        {
-            float t = Time.time * 0.8f + m.PhaseOffset * 6f;
-            m.Root.position = m.FormationPoint + new Vector3(0f, Mathf.Sin(t) * 0.006f, 0f);
-        }
-
         /// <summary>
-        /// Lines the cortege up outside the church before the salida: the tramos form along
-        /// the street in front of the door, in the order they will leave in.
+        /// Forma el cortejo en la calle, sobre el propio recorrido y en el orden de salida:
+        /// cada uno ocupa ya el sitio desde el que echara a andar.
         /// </summary>
-        public void FormUpAt(Vector3 doorPosition, Vector3 doorForward, float spacing = 1.6f)
+        public void FormUp()
         {
-            Vector3 right = Vector3.Cross(Vector3.up, doorForward).normalized;
-            float heading = Mathf.Atan2(doorForward.x, doorForward.z) * Mathf.Rad2Deg;
-
             for (int i = 0; i < _members.Count; i++)
             {
                 var m = _members[i];
-                // Ahead of the paso in the procession means further down the street here.
-                float along = Mathf.Max(2f, m.Ahead) * 0.82f;
-                m.FormationPoint = doorPosition + doorForward * along + right * m.Lateral;
-                m.FormationHeading = heading;
+                float d = Mathf.Min(m.Ahead, _route.TotalLength);
+                Vector2 dir = _route.DirectionAt(d, 8f);
+                Vector2 lado = new Vector2(dir.y, -dir.x);
+                Vector2 at = _route.PositionAt(d) + lado * m.Lateral;
+                Vector2 desde = at + dir * 9f + lado * (m.Lateral >= 0f ? 0.8f : -0.8f);
+                m.FormationPoint = new Vector3(at.x, 0f, at.y);
+                m.FormationHeading = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+                m.Root.position = new Vector3(desde.x, 0f, desde.y);
             }
             Mode = CortejoMode.Formando;
         }

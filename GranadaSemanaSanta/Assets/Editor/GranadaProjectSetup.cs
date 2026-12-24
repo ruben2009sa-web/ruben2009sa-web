@@ -42,7 +42,7 @@ namespace Granada.EditorTools
             PlayerSettings.productName = "Semana Santa Granada";
             PlayerSettings.bundleVersion = "0.1.0";
 
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android,
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,
                                                     "com.granadadigital.semanasanta");
 
             // Landscape: a procession is wider than it is tall.
@@ -69,9 +69,9 @@ namespace Granada.EditorTools
             PlayerSettings.Android.startInFullscreen = true;
             PlayerSettings.Android.renderOutsideSafeArea = true;
 
-            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android,
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,
                                                ScriptingImplementation.IL2CPP);
-            PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android,
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android,
                                                     ManagedStrippingLevel.Low);
             PlayerSettings.MTRendering = true;
             PlayerSettings.gpuSkinning = false;    // nothing in the game is skinned

@@ -83,8 +83,9 @@ namespace Granada.City
             if (centro == null || puertaLocal == null || normal == null) return null;
 
             Vector3 origen = new Vector3(centro[0].AsFloat(), 0f, centro[1].AsFloat());
+            // (x, y) de Blender llega como (-x, -y): media vuelta lo devuelve al mapa.
             var go = ArtLibrary.Instanciar("IglesiaSanPedro", parent, origen,
-                                           Quaternion.identity, sombras);
+                                           Quaternion.Euler(0f, 180f, 0f), sombras);
             if (go == null) return null;
 
             var result = new ChurchBuild();
@@ -97,8 +98,6 @@ namespace Granada.City
             result.DoorRight = Vector3.Cross(Vector3.up, result.DoorForward).normalized;
             result.InteriorAnchor = result.DoorPosition - result.DoorForward * 9f;
 
-            var mc = go.AddComponent<BoxCollider>();
-            mc.size = new Vector3(1f, 1f, 1f);
             Debug.Log("[Granada] Iglesia modelada colocada en " + origen +
                       ", puerta en " + result.DoorPosition);
             return result;

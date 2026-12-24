@@ -131,6 +131,8 @@ namespace Granada.Paso
             if (OnOrder != null) OnOrder(order);
         }
 
+        /// <summary>Altura actual de la parihuela; la cuadrilla se agacha segun esto.</summary>
+        public float CarryY { get { return _carryY; } }
         public bool IsUp { get { return Carry == CarryState.Levantado; } }
 
         /// <summary>Height of the very top of the paso above the street, right now.</summary>
@@ -139,7 +141,7 @@ namespace Granada.Paso
             get
             {
                 float top = _carryY + Spec.CanastillaHeight;
-                return Spec.Kind == PasoKind.Palio ? top + Spec.VaralHeight : top + 2.30f;
+                return top + Spec.RemateHeight;
             }
         }
 

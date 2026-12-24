@@ -67,7 +67,7 @@ namespace Granada.Core
             float heading = Mathf.Atan2(church.DoorForward.x, church.DoorForward.z) * Mathf.Rad2Deg;
             paso.Teleport(new Vector2(inside.x, inside.z), heading);
 
-            cortejo.FormUpAt(church.DoorPosition, church.DoorForward);
+            cortejo.FormUp();
             cortejo.SetAllVisible(false);
             band.State = BandState.Llegando;
 

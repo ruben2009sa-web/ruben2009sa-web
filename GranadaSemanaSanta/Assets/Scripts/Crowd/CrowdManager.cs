@@ -19,6 +19,8 @@ namespace Granada.Crowd
         class LiveSpectator
         {
             public Transform Root;
+            public FiguraAnimada Figura;
+            public float Foto;
             public Transform Arm;
             public Transform Flash;
             public Vector3 Home;
@@ -133,14 +135,14 @@ namespace Granada.Crowd
             {
                 var go = new GameObject("Espectador_" + i);
                 go.transform.SetParent(parent, false);
-                if (ArtLibrary.Instanciar("Publico", go.transform, Vector3.zero,
-                                          Quaternion.identity, false) == null)
-                    AddRenderer(go, body, mats.Crowd);
+                GameObject modelo = ArtLibrary.Instanciar("Publico" + (1 + i % 4), go.transform,
+                                                          Vector3.zero, Quaternion.identity, false);
+                if (modelo == null) AddRenderer(go, body, mats.Crowd);
 
                 var armGo = new GameObject("Brazo");
                 armGo.transform.SetParent(go.transform, false);
                 armGo.transform.localPosition = new Vector3(0.2f, 1.42f, 0f);
-                AddRenderer(armGo, arm, mats.Crowd);
+                if (modelo == null) AddRenderer(armGo, arm, mats.Crowd);
 
                 var flashGo = new GameObject("Destello");
                 flashGo.transform.SetParent(armGo.transform, false);
@@ -151,6 +153,7 @@ namespace Granada.Crowd
                 _live.Add(new LiveSpectator
                 {
                     Root = go.transform,
+                    Figura = FiguraAnimada.Poner(modelo),
                     Arm = armGo.transform,
                     Flash = flashGo.transform,
                     NextPhoto = rnd.Range(1f, 9f),
@@ -217,7 +220,13 @@ namespace Granada.Crowd
                     s.NextPhoto = 2.5f + (i % 7);
                 }
 
+                // Con modelo, solo algunos levantan el movil, y a su tiempo.
                 bool raising = distance < 20f;
+                if (s.Figura != null)
+                {
+                    s.Foto = Mathf.MoveTowards(s.Foto, raising && i % 3 == 0 ? 1f : 0f, dt * 0.9f);
+                    s.Figura.Fotografiar(s.Foto, Mathf.Sin(Time.time * 0.6f + s.Phase) * 3f);
+                }
                 float armAngle = Mathf.LerpAngle(s.Arm.localEulerAngles.x, raising ? -150f : -8f, dt * 3.5f);
                 s.Arm.localRotation = Quaternion.Euler(armAngle, 0f, 0f);
 

@@ -35,6 +35,17 @@ namespace Granada.Data
             return Vector2.Lerp(_points[i], _points[i + 1], Mathf.Clamp01(t));
         }
 
+        /// <summary>
+        /// Como PositionAt, pero para distancias negativas prolonga la calle hacia atras.
+        /// La banda espera ahi, calle arriba, mientras el paso sale de la iglesia.
+        /// </summary>
+        public Vector2 PositionExtended(float distance)
+        {
+            if (distance >= CalleDesde) return PositionAt(distance);
+            return PositionAt(CalleDesde) - DirectionAt(CalleDesde + 6f, 8f) * (CalleDesde - distance);
+        }
+        const float CalleDesde = 6f;
+
         /// <summary>Unit heading of the route at a distance, smoothed over a few metres.</summary>
         public Vector2 DirectionAt(float distance, float smoothing = 6f)
         {

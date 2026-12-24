@@ -23,7 +23,7 @@ namespace Granada.Paso
             public float Offset;       // small per-man timing offset; nobody is a metronome
             public float Side;         // -1 left file, +1 right file
             public int Trabajadera;
-            public bool EsModelo;      // true si es el modelo de Blender, no las piernas generadas
+            public FiguraAnimada Figura;   // null con las piernas generadas
         }
 
         readonly List<Costalero> _men = new List<Costalero>();
@@ -101,7 +101,7 @@ namespace Granada.Paso
                         Left = left,
                         Right = right,
                         Body = body,
-                        EsModelo = modelo != null,
+                        Figura = FiguraAnimada.Poner(modelo),
                         Offset = rnd.Range(-0.035f, 0.035f),
                         Side = x < 0f ? -1f : 1f,
                         Trabajadera = t
@@ -150,14 +150,18 @@ namespace Granada.Paso
             for (int i = 0; i < _men.Count; i++)
             {
                 var man = _men[i];
+                if (man.Figura != null)
+                {
+                    // Se agacha lo que baje la parihuela, con los pies en el suelo.
+                    float abajo = Mathf.Max(0f, _spec.CarryHeight - _paso.CarryY);
+                    man.Figura.Andar(cycle + man.Offset, swing * 0.6f, abajo);
+                    continue;
+                }
                 float phase = (cycle + man.Offset) * Mathf.PI * 2f;
 
                 float a = Mathf.Sin(phase) * swing;
-                if (!man.EsModelo)
-                {
-                    man.Left.localRotation = Quaternion.Euler(a, 0f, 0f);
-                    man.Right.localRotation = Quaternion.Euler(-a, 0f, 0f);
-                }
+                man.Left.localRotation = Quaternion.Euler(a, 0f, 0f);
+                man.Right.localRotation = Quaternion.Euler(-a, 0f, 0f);
 
                 // Under the paso a costalero rises and falls with every step, and leans
                 // into the turn his trabajadera is being asked to push.
@@ -166,18 +170,11 @@ namespace Granada.Paso
                 if (_igualaTimer > 0f)
                     bob += Mathf.Sin(Time.time * 9f + i) * 0.012f;   // shuffling into place
 
-                if (man.EsModelo)
-                {
-                    // el modelo ya apoya en el suelo: solo se mece y se agacha
-                    man.Body.localPosition = new Vector3(lean, -carryDrop + bob, 0f);
-                }
-                else
-                {
-                    float y = 0.86f - carryDrop + bob;
-                    man.Body.localPosition = new Vector3(lean, y, 0f);
-                    man.Left.localPosition = new Vector3(-0.11f + lean, y, 0f);
-                    man.Right.localPosition = new Vector3(0.11f + lean, y, 0f);
-                }
+                float y = 0.86f - carryDrop + bob;
+                man.Body.localPosition = new Vector3(lean, y, 0f);
+                man.Left.localPosition = new Vector3(-0.11f + lean, y, 0f);
+                man.Right.localPosition = new Vector3(0.11f + lean, y, 0f);
+
 
                 // On their knees the men are visibly lower and their legs barely swing.
                 man.Body.localRotation = Quaternion.Euler(_paso.OnKnees ? 12f : 4f, 0f, 0f);
