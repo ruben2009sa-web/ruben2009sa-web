@@ -1,5 +1,10 @@
 # Compilar el APK: que falta y como hacerlo
 
+> **En Windows, lo más corto:** descarga `INSTALAR_Y_COMPILAR.bat` (en la raíz del proyecto) y
+> ábrelo con doble clic. Instala Unity 6000.0.64f1, el módulo de Android, JDK 17, SDK y NDK r27c
+> en `C:\GranadaSS`, descarga el proyecto y compila la APK. Solo tienes que iniciar sesión en
+> Unity Hub cuando lo pida. Ensayado con los instaladores y Unity simulados, no en un Windows real.
+
 El APK **no existe todavia**. Unity no abre un proyecto ni compila sin una licencia
 activada, y la licencia va ligada a una cuenta personal.
 
