@@ -7,13 +7,19 @@ Python 3.11 o superior, sin dependencias.
 
 1. En Eldorado, suscríbete a las categorías que haces (solo recibes solicitudes de esas).
 2. Crea credenciales en <https://www.eldorado.gg/dashboard/seller-api> (requiere ser seller verificado).
-3. Copia `.env.example` a `.env` y pega ahí el Client ID y el Client secret. No lo compartas.
-4. Copia `config.example.json` a `config.json` y pon **tus** precios: los del ejemplo son inventados.
-5. Valida, simula y, cuando los precios de la simulación sean correctos, pasa a real:
+3. Guárdalas en tu equipo. El comando las comprueba con Eldorado y crea `.env`; no se las pases a nadie:
 
 ```bash
-python3 bot.py check
+python3 bot.py login
 ```
+
+4. Abre el panel, pon el cambio euro/dólar y tus precios, y guarda:
+
+```bash
+python3 bot.py panel
+```
+
+5. Simula. Cuando los precios sean correctos, marca «Precios revisados» en el panel y pasa a real:
 
 ```bash
 python3 bot.py run
@@ -23,7 +29,13 @@ python3 bot.py run
 python3 bot.py run --live
 ```
 
-Sin `--live` nunca se envía nada. `--live` exige además `"prices_reviewed": true` en `config.json`.
+En Windows usa `py` en lugar de `python3`.
+
+El panel empieza con Rocket League (`config.rocketleague.json`) y permite añadir cualquier juego y categoría.
+Un precio vacío significa que no haces ese rango. Los cambios guardados se aplican solos al bot en marcha,
+pero no modifican ofertas ya enviadas. `config.example.json` es otro ejemplo (Valorant) con precios inventados.
+
+Sin `--live` nunca se envía nada. `--live` exige además «Precios revisados» (`prices_reviewed`).
 Eldorado no tiene entorno de pruebas: empieza con `"max_offers_per_hour": 1`.
 
 ## Encontrar ids y etiquetas
@@ -42,7 +54,9 @@ python3 bot.py form 32 0
 
 El primero da el id del juego, el segundo sus categorías y el tercero los campos de una categoría.
 
-## Reglas
+## Reglas (para editar `config.json` a mano)
+
+Con `"currency": "EUR"` los importes van en euros y se envían en dólares usando `usd_per_eur`, que actualizas tú.
 
 Se aplica la primera regla del juego y categoría que acepte la solicitud.
 
@@ -52,7 +66,7 @@ Se aplica la primera regla del juego y categoría que acepte la solicitud.
 | `price` tipo `ladder` | Tabla `steps` de `[rango, precio hasta el siguiente]`; suma los tramos entre `from` y `to` |
 | `price` tipo `per_unit` | `quantity` por `rate`, o por `rates` según el campo `rates_by` |
 | `price` tipo `fixed` | `amount` fijo |
-| `extras` | Recargo `percent` o `add` por `"Campo"` o `"Campo=Valor"`; `{}` = lo acepto gratis |
+| `extras` | Recargo `percent` o `add` por `"Campo"` o `"Campo=Valor"`; `{}` = sin recargo, `null` = no lo acepto |
 | `ignore` | Campos que no afectan al precio |
 | `min_price` / `max_price` | Suelo del precio; por encima del techo no se oferta |
 | `delivery` | Plazo según las unidades (rangos o cantidad); `up_to` es inclusivo |

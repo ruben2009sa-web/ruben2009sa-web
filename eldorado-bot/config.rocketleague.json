@@ -1,0 +1,143 @@
+{
+  "prices_reviewed": false,
+  "currency": "EUR",
+  "usd_per_eur": null,
+  "poll_seconds": 15,
+  "seconds_between_offers": 3,
+  "max_offers_per_hour": 1,
+  "max_request_age_minutes": 120,
+  "rules": [
+    {
+      "name": "Rocket League - Rank Boost y SSL",
+      "game_id": "1",
+      "category_ids": [
+        "4",
+        "8"
+      ],
+      "price": {
+        "type": "ladder",
+        "from": "Current Rank",
+        "to": "Desired Rank",
+        "steps": [
+          [
+            "Bronze I",
+            null
+          ],
+          [
+            "Bronze II",
+            null
+          ],
+          [
+            "Bronze III",
+            null
+          ],
+          [
+            "Silver I",
+            null
+          ],
+          [
+            "Silver II",
+            null
+          ],
+          [
+            "Silver III",
+            null
+          ],
+          [
+            "Gold I",
+            null
+          ],
+          [
+            "Gold II",
+            null
+          ],
+          [
+            "Gold III",
+            null
+          ],
+          [
+            "Platinum I",
+            null
+          ],
+          [
+            "Platinum II",
+            null
+          ],
+          [
+            "Platinum III",
+            null
+          ],
+          [
+            "Diamond I",
+            null
+          ],
+          [
+            "Diamond II",
+            null
+          ],
+          [
+            "Diamond III",
+            null
+          ],
+          [
+            "Champion I",
+            null
+          ],
+          [
+            "Champion II",
+            null
+          ],
+          [
+            "Champion III",
+            null
+          ],
+          [
+            "Grand Champion I",
+            null
+          ],
+          [
+            "Grand Champion II",
+            null
+          ],
+          [
+            "Grand Champion III",
+            20
+          ],
+          [
+            "Supersonic Legend",
+            null
+          ]
+        ]
+      },
+      "extras": {
+        "Queue type=Solo (1v1)": null,
+        "Queue type=Doubles (2v2)": {},
+        "Queue type=Standard (3v3)": {},
+        "Queue type=Rumble": null,
+        "Queue type=Dropshot": null,
+        "Queue type=Hoops": null,
+        "Queue type=Snow day": null,
+        "Platform=PC": {},
+        "Platform=PlayStation": {},
+        "Platform=Xbox": {},
+        "Completion Method=Solo": {},
+        "Completion Method=Duo": null,
+        "Stream": null,
+        "Solo queue": {},
+        "Offline mode": {},
+        "Use VPN": {}
+      },
+      "ignore": [
+        "Provide any additional information"
+      ],
+      "min_price": 1,
+      "max_price": 500,
+      "delivery": [
+        {
+          "time": "Day3"
+        }
+      ],
+      "message": ""
+    }
+  ]
+}

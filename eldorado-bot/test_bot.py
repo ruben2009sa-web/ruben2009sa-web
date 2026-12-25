@@ -5,11 +5,14 @@ import logging
 import tempfile
 import threading
 import unittest
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import bot
+import panel
 
 logging.disable(logging.CRITICAL)
 EXAMPLE = Path(__file__).with_name("config.example.json")
@@ -108,6 +111,30 @@ class Quotes(unittest.TestCase):
             self.q()
 
 
+class RocketLeague(unittest.TestCase):
+    def setUp(self):
+        raw = json.loads(EXAMPLE.with_name("config.rocketleague.json").read_text())
+        self.cfg = bot.validate_config({**raw, "usd_per_eur": 1.1})
+        self.values = {"Current Rank": "Grand Champion III", "Desired Rank": "Supersonic Legend",
+                       "Queue type": "Doubles (2v2)", "Platform": "PC", "Completion Method": "Solo"}
+
+    def q(self, category="4", **over):
+        return bot.pick_quote(self.cfg["rules"], "1", category, {**self.values, **over}, bot.usd_rate(self.cfg))
+
+    def test_gc3_to_ssl_costs_20_euros_in_usd(self):
+        self.assertEqual(str(self.q()[1]), "22.00")
+        self.assertEqual(str(self.q("8")[1]), "22.00")
+
+    def test_empty_price_or_unaccepted_option_is_skipped(self):
+        for over in ({"Current Rank": "Grand Champion II"}, {"Completion Method": "Duo"}, {"Queue type": "Hoops"}):
+            with self.subTest(over), self.assertRaises(bot.Skip):
+                self.q(**over)
+
+    def test_exchange_rate_is_required(self):
+        with self.assertRaises(bot.ConfigError):
+            bot.validate_config({**self.cfg, "usd_per_eur": None})
+
+
 class Config(unittest.TestCase):
     def test_bad_rules(self):
         good = json.loads(EXAMPLE.read_text())["rules"][0]
@@ -186,6 +213,48 @@ class EndToEnd(unittest.TestCase):
                              "c": request("c", state="Canceled")}
         self.bot().run(once=True)
         self.assertEqual(self.srv.offers, [])
+
+    def test_price_change_applies_without_restart(self):
+        self.cfg["seconds_between_offers"] = 1
+        path = Path(self.tmp.name) / "config.json"
+        path.write_text(json.dumps({**self.cfg, "prices_reviewed": True}))
+        b = self.bot()
+        b.run(once=True, config_path=path)
+        self.cfg["rules"][0]["price"]["steps"][9][1] = 17
+        path.write_text(json.dumps({**self.cfg, "prices_reviewed": True}))
+        self.srv.requests = {"r2": request("r2")}
+        b.run(once=True, config_path=path)
+        self.assertEqual([o["pricing"]["pricePerUnit"]["amount"] for o in self.srv.offers], [21.0, 31.0])
+        for broken in ("{", json.dumps({**self.cfg, "prices_reviewed": False})):
+            path.write_text(broken)
+            self.srv.requests = {"r3": request("r3")}
+            b.run(once=True, config_path=path)
+            b.run(once=True, config_path=path)
+        self.assertEqual(len(self.srv.offers), 2)
+
+    def test_panel(self):
+        path = Path(self.tmp.name) / "config.json"
+        srv = panel.make_server(path, self.client, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+
+        def call(cfg=None, **headers):
+            data = None if cfg is None else json.dumps(cfg).encode()
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/api/config", data,
+                                         {"Content-Type": "application/json", **headers})
+            try:
+                return json.load(urllib.request.urlopen(req))
+            except urllib.error.HTTPError as e:
+                with e:
+                    return json.load(e)
+        cfg = call()["config"]
+        self.assertIn("cambio", call(cfg)["error"])
+        cfg["usd_per_eur"] = 1.1
+        self.assertIn("error", call(cfg, Host="evil.example"))
+        self.assertIsNone(json.loads(path.read_text())["usd_per_eur"])
+        self.assertEqual(call(cfg), {"ok": True})
+        self.assertEqual(bot.load_config(path)["usd_per_eur"], 1.1)
 
     def test_bad_credentials(self):
         self.client.secret = "mal"

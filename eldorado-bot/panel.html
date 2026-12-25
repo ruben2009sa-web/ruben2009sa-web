@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Precios de boosting</title>
+<style>
+:root{color-scheme:light dark;--line:light-dark(#d5d9e0,#363c47);--card:light-dark(#fff,#1d2129);--bg:light-dark(#f3f5f8,#14171c);--mut:light-dark(#59616e,#a0a8b5);--acc:light-dark(#1f5fd0,#7eabff)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:20px 16px 100px}h1{font-size:22px;margin:0 0 14px}h2{font-size:16px;margin:0}h3{font-size:14px;margin:18px 0 6px}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:600}.mut{color:var(--mut);font-size:13px;margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 20px}
+.row{display:flex;align-items:center;gap:8px;justify-content:space-between;min-height:34px}.row>span{flex:1;min-width:0}
+input,select,textarea,button{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
+input[type=number]{width:84px;text-align:right}textarea{width:100%;min-height:60px}button{cursor:pointer}
+button.main{background:var(--acc);color:light-dark(#fff,#10151f);border-color:transparent;font-weight:600;padding:8px 18px}
+footer{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+#msg.bad{color:light-dark(#b3261e,#ff9b93)}#msg.ok{color:light-dark(#19713a,#7fd69b)}
+</style></head><body><main><h1>Precios de boosting</h1><section id="general"></section><div id="rules"></div>
+<section><h2>Añadir juego o categoría</h2><div class="row" style="flex-wrap:wrap;justify-content:flex-start;margin-top:8px">
+<select id="game" aria-label="Juego"><option value="">Cargando juegos…</option></select><select id="cat" aria-label="Categoría"></select><button id="add">Añadir</button></div></section></main>
+<footer><label><input type="checkbox" id="reviewed"> Precios revisados (permite ofertas reales)</label><button class="main" id="save">Guardar</button><span id="msg" role="status"></span></footer>
+<script>
+let cfg, times;
+const $=id=>document.getElementById(id);
+function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+function say(text,ok){$('msg').textContent=text;$('msg').className=ok?'ok':'bad'}
+async function api(url,opt){const r=await fetch(url,opt),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+const dirty=()=>say('Cambios sin guardar',false);
+function num(obj,key,label,step='0.01'){const i=el('input',{type:'number',min:0,step,value:obj[key]??''});i.oninput=()=>{obj[key]=i.value===''?null:Number(i.value);dirty()};
+  return el('label',{className:'row'},el('span',{},label),i)}
+function timeSelect(tier){const s=el('select',{ariaLabel:'Plazo'},...times.map(t=>el('option',{value:t,selected:t===tier.time},t.replace(/^Minute/,'').replace(/^Hour(\d+)/,'$1 h').replace(/^Day(\d+)/,'$1 días').replace(/^20$/,'20 min'))));s.onchange=()=>{tier.time=s.value;dirty()};return s}
+function general(){const c=el('select',{},...['EUR','USD'].map(x=>el('option',{selected:x===(cfg.currency||'USD')},x)));c.onchange=()=>{cfg.currency=c.value;dirty();draw()};
+  const g=el('div',{className:'grid'},el('label',{className:'row'},el('span',{},'Moneda de tus precios'),c));
+  if(cfg.currency==='EUR')g.append(num(cfg,'usd_per_eur','Dólares por 1 euro','0.0001'));
+  g.append(num(cfg,'max_offers_per_hour','Máximo de ofertas por hora','1'),num(cfg,'poll_seconds','Consultar cada (segundos)','1'),num(cfg,'max_request_age_minutes','Antigüedad máxima (minutos)','1'));
+  $('general').replaceChildren(el('h2',{},'General'),el('p',{className:'mut'},'Eldorado recibe los precios en dólares; si trabajas en euros se convierten con este cambio.'),g)}
+function prices(rule){const p=rule.price,cur=cfg.currency==='EUR'?'€':'$',g=el('div',{className:'grid'});
+  if(p.type==='ladder')p.steps.slice(0,-1).forEach((s,i)=>g.append(num(s,1,`${s[0]} → ${p.steps[i+1][0]}`)));
+  else if(p.rates)Object.keys(p.rates).forEach(k=>g.append(num(p.rates,k,k)));
+  else g.append(num(p,p.type==='fixed'?'amount':'rate',p.type==='fixed'?'Precio fijo':`Precio por unidad (${p.quantity})`));
+  return [el('h3',{},p.type==='per_unit'?`Precio por unidad en ${cur} (${p.quantity})`:`Precios en ${cur}`),el('p',{className:'mut'},'Vacío = no lo haces: esas solicitudes se saltan.'+(p.type==='ladder'?' Si piden varios rangos, se suman.':'')),g]}
+function extras(rule){const g=el('div',{className:'grid'});rule.extras??={};
+  Object.keys(rule.extras).forEach(k=>{const x=rule.extras[k],on=el('input',{type:'checkbox',checked:x!==null}),n=el('input',{type:'number',step:'1',value:x?.percent??0,disabled:x===null,ariaLabel:`Recargo % ${k}`});
+    const up=()=>{rule.extras[k]=on.checked?{...x,percent:Number(n.value)||0}:null;n.disabled=!on.checked;dirty()};on.onchange=n.oninput=up;
+    g.append(el('div',{className:'row'},el('label',{className:'row',style:'flex:1;justify-content:flex-start'},on,el('span',{},k.replace('=',': '))),n,'%'))});
+  return [el('h3',{},'Qué aceptas y recargo'),el('p',{className:'mut'},'Sin marcar = no lo aceptas y la solicitud se salta.'),g]}
+function delivery(rule){const box=el('div');const paint=()=>{box.replaceChildren(...rule.delivery.map((t,i)=>{const last=i===rule.delivery.length-1;
+    const d=el('div',{className:'row',style:'justify-content:flex-start'},last?el('span',{},'Para el resto'):num(t,'up_to','Hasta (rangos o unidades)','1'),timeSelect(t));
+    if(!last)d.append(el('button',{onclick:()=>{rule.delivery.splice(i,1);dirty();paint()}},'Quitar'));return d}),
+    el('button',{onclick:()=>{rule.delivery.splice(-1,0,{up_to:1,time:'Day1'});dirty();paint()}},'Añadir plazo'))};paint();return [el('h3',{},'Plazo de entrega'),box]}
+function draw(){general();const open=[...document.querySelectorAll('details')].map(d=>d.open);
+  $('rules').replaceChildren(...cfg.rules.map((rule,i)=>{const m=el('textarea',{value:rule.message||'',maxLength:500,ariaLabel:'Mensaje'});m.oninput=()=>{rule.message=m.value;dirty()};
+    return el('details',{open:open[i]??cfg.rules.length===1},el('summary',{},rule.name),...prices(rule),el('h3',{},'Límites'),el('div',{className:'grid'},num(rule,'min_price','Precio mínimo'),num(rule,'max_price','Precio máximo')),...extras(rule),...delivery(rule),
+      el('h3',{},'Mensaje al comprador (opcional, sin enlaces ni contacto)'),m,el('p',{},el('button',{onclick:()=>{if(confirm(`¿Quitar ${rule.name}?`)){cfg.rules.splice(i,1);dirty();draw()}}},'Quitar esta categoría')))}));
+  $('reviewed').checked=cfg.prices_reviewed===true}
+$('reviewed').onchange=e=>{cfg.prices_reviewed=e.target.checked;dirty()};
+$('save').onclick=async()=>{try{await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});say('Guardado',true)}catch(e){say(e.message,false)}};
+const fill=(s,rows)=>s.replaceChildren(...rows.map(([v,t])=>el('option',{value:v},t)));
+async function cats(){try{fill($('cat'),await api('/api/categories?game='+$('game').value))}catch(e){say(e.message,false)}}
+$('game').onchange=cats;
+$('add').onclick=async()=>{try{cfg.rules.push(await api(`/api/rule?game=${$('game').value}&category=${$('cat').value}`));dirty();draw();const d=$('rules').lastChild;d.open=true;d.scrollIntoView()}catch(e){say(e.message,false)}};
+(async()=>{try{const r=await api('/api/config');cfg=r.config;times=r.delivery;draw();fill($('game'),(await api('/api/games')).sort((a,b)=>a[1].localeCompare(b[1])));await cats()}catch(e){say(e.message,false)}})();
+</script></body></html>

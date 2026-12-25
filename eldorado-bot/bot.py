@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bot de ofertas de boosting para sellers de Eldorado.gg (Python 3.11+, sin dependencias)."""
 import argparse
+import getpass
 import json
 import logging
 import os
@@ -135,6 +136,13 @@ def money(value):
     return d
 
 
+def priced(value, what):
+    """Un precio vacío (null) significa «esto no lo hago»."""
+    if value is None:
+        raise Skip(f"sin precio para {what}")
+    return money(value)
+
+
 def field(values, label):
     if label not in values:
         raise Skip(f"la solicitud no trae el campo «{label}»")
@@ -145,7 +153,7 @@ def base_price(price, values):
     """Devuelve (precio, unidades). Unidades = rangos a subir o cantidad pedida."""
     kind = price["type"]
     if kind == "fixed":
-        return money(price["amount"]), 1
+        return priced(price["amount"], "esta categoría"), 1
     if kind == "ladder":
         ranks = [r for r, _ in price["steps"]]
         start, end = field(values, price["from"]), field(values, price["to"])
@@ -155,7 +163,7 @@ def base_price(price, values):
         a, b = ranks.index(start), ranks.index(end)
         if b <= a:
             raise Skip(f"rangos incoherentes: {start} -> {end}")
-        return sum(money(p) for _, p in price["steps"][a:b]), b - a
+        return sum(priced(p, f"{r} -> {ranks[i + 1]}") for i, (r, p) in enumerate(price["steps"][a:b], a)), b - a
     # per_unit
     raw = field(values, price["quantity"])
     try:
@@ -168,14 +176,14 @@ def base_price(price, values):
         key = field(values, price["rates_by"])
         if key not in price["rates"]:
             raise Skip(f"sin tarifa para «{key}»")
-        rate = price["rates"][key]
+        rate = priced(price["rates"][key], key)
     else:
-        rate = price["rate"]
-    return money(rate) * quantity, quantity
+        rate = priced(price["rate"], "esta categoría")
+    return rate * quantity, quantity
 
 
-def quote(rule, values):
-    """values: {etiqueta: valor} de la solicitud. Devuelve (precio, entrega) o lanza Skip."""
+def quote(rule, values, usd_rate=1):
+    """values: {etiqueta: valor} de la solicitud. Devuelve (precio en USD, entrega) o lanza Skip."""
     for label, allowed in rule.get("match", {}).items():
         if field(values, label) not in allowed:
             raise Skip(f"«{label}» = «{values[label]}» no aceptado")
@@ -189,18 +197,20 @@ def quote(rule, values):
     covered = {price.get(k) for k in ("from", "to", "quantity", "rates_by")}
     covered |= {*rule.get("match", {}), *rule.get("ignore", [])}
     for label, value in values.items():
-        extra = extras.get(f"{label}={value}", extras.get(label))
+        key = f"{label}={value}" if f"{label}={value}" in extras else label
+        if key in extras and extras[key] is None:
+            raise Skip(f"no aceptas «{key}»")
+        extra = extras.get(key)
         if extra is not None:
             percent += money(extra.get("percent", 0))
             total += money(extra.get("add", 0))
         elif label not in covered and value not in ("No", ""):
             # Algo que pide el comprador y no has tarificado: mejor no regalarlo.
             raise Skip(f"«{label}» = «{value}» no está en extras ni en ignore")
-    total = (total * (1 + percent / 100)).quantize(Decimal("0.01"), ROUND_HALF_UP)
-
-    total = max(total, money(rule["min_price"]).quantize(Decimal("0.01")))
+    total = max(total * (1 + percent / 100), money(rule["min_price"]))
     if total > money(rule["max_price"]):
         raise Skip(f"precio {total} por encima de max_price")
+    total = (total * money(usd_rate)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
     for tier in rule["delivery"]:
         if "up_to" not in tier or units <= money(tier["up_to"]):
@@ -208,14 +218,14 @@ def quote(rule, values):
     raise Skip(f"sin plazo de entrega para {units} unidades")
 
 
-def pick_quote(rules, game_id, category_id, values):
+def pick_quote(rules, game_id, category_id, values, usd_rate=1):
     """Primera regla del juego y categoría que acepta la solicitud."""
     reasons = []
     for rule in rules:
         if rule["game_id"] != game_id or category_id not in rule["category_ids"]:
             continue
         try:
-            return rule, *quote(rule, values)
+            return rule, *quote(rule, values, usd_rate)
         except Skip as e:
             reasons.append(f"{rule['name']}: {e}")
     raise Skip(" | ".join(reasons) or f"sin regla para juego {game_id} categoría {category_id}")
@@ -227,19 +237,32 @@ def load_config(path):
     try:
         cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise ConfigError(f"no existe {path}: copia config.example.json a config.json") from None
+        raise ConfigError(f"no existe {path}: ejecuta «python3 bot.py panel» para crearlo") from None
     except ValueError as e:
         raise ConfigError(f"{path} no es JSON válido: {e}") from None
+    return validate_config(cfg)
+
+
+def usd_rate(cfg):
+    return money(cfg["usd_per_eur"]) if cfg.get("currency", "USD") == "EUR" else Decimal(1)
+
+
+def validate_config(cfg):
     if not isinstance(cfg, dict) or not cfg.get("rules"):
         raise ConfigError("config: falta «rules»")
     for key, low in (("poll_seconds", 5), ("seconds_between_offers", 1),
                      ("max_offers_per_hour", 1), ("max_request_age_minutes", 1)):
         if not isinstance(cfg.get(key), (int, float)) or cfg[key] < low:
             raise ConfigError(f"config: «{key}» debe ser un número >= {low}")
+    if cfg.get("currency", "USD") not in ("USD", "EUR"):
+        raise ConfigError("config: «currency» debe ser USD o EUR")
+    if cfg.get("currency") == "EUR":
+        if cfg.get("usd_per_eur") is None or not Decimal("0.5") <= money(cfg["usd_per_eur"]) <= 2:
+            raise ConfigError("falta el cambio: cuántos dólares vale hoy 1 euro (usd_per_eur, entre 0.5 y 2)")
     for rule in cfg["rules"]:
         name = rule.get("name", "sin nombre")
         try:
-            check_rule(rule)
+            check_rule(rule, usd_rate(cfg))
         except KeyError as e:
             raise ConfigError(f"regla «{name}»: falta {e}") from None
         except (TypeError, ValueError, AttributeError) as e:
@@ -249,12 +272,13 @@ def load_config(path):
     return cfg
 
 
-def check_rule(rule):
+def check_rule(rule, rate=1):
     rule["name"]
     if not isinstance(rule["game_id"], str) or not all(isinstance(c, str) for c in rule["category_ids"]):
         raise ConfigError("game_id y category_ids van entre comillas")
-    if not Decimal("0.05") <= money(rule["min_price"]) <= money(rule["max_price"]) <= 20000:
-        raise ConfigError("se exige 0.05 <= min_price <= max_price <= 20000 (límites de Eldorado)")
+    low, high = money(rule["min_price"]) * rate, money(rule["max_price"]) * rate
+    if not Decimal("0.05") <= low <= high <= 20000:
+        raise ConfigError("el mínimo y el máximo deben ir en orden y entre 0.05 y 20000 USD (límites de Eldorado)")
     if not rule["delivery"]:
         raise ConfigError("«delivery» está vacío")
     for tier in rule["delivery"]:
@@ -274,9 +298,11 @@ def check_rule(rule):
         amounts = list(price["rates"].values()) if "rates_by" in price else [price["rate"]]
     else:
         raise ConfigError(f"price.type «{price['type']}» desconocido")
-    if any(money(a) < 0 for a in amounts):
+    if any(money(a) < 0 for a in amounts if a is not None):
         raise ConfigError("hay precios negativos")
     for extra in rule.get("extras", {}).values():
+        if extra is None:
+            continue
         money(extra.get("percent", 0)), money(extra.get("add", 0))
     message = rule.get("message", "")
     if len(message) > 500:
@@ -295,6 +321,42 @@ def form_fields(form):
             for i in c["inputs"]:
                 fields[i["title"]] = [v["name"] for v in i["values"]] or ["Yes"]
     return fields
+
+
+def new_rule(client, game_id, category_id):
+    """Regla con todos los campos de la categoría y los precios vacíos (no oferta hasta que los pongas)."""
+    game = client.public(f"library/{game_id}/RequestedBoosting")
+    names = {c["id"]: c["name"] for c in game["boostingCategories"]}
+    form = client.public(f"boosting/formConfig/{game_id}/{category_id}")
+    fields = form_fields(form)
+    selects = [f for f, options in fields.items() if options]
+    start = next((f for f in selects if f == "Current Rank"), None)
+    end = next((f for f in selects if f == "Desired Rank"), None)
+    quantity = next((f for f in fields if f.startswith(("Number of", "Hours of"))), None)
+    if start and end:
+        ranks = list(dict.fromkeys(fields[start] + fields[end]))
+        price = {"type": "ladder", "from": start, "to": end, "steps": [[r, None] for r in ranks]}
+        used = {start, end}
+    elif quantity:
+        price, used = {"type": "per_unit", "quantity": quantity}, {quantity}
+        rank = next((f for f in selects if "rank" in f.lower()), None)
+        if rank:
+            price |= {"rates_by": rank, "rates": dict.fromkeys(fields[rank])}
+            used.add(rank)
+        else:
+            price["rate"] = None
+    else:
+        price, used = {"type": "fixed", "amount": None}, set()
+    extras = {}
+    for label in selects:
+        if label not in used:
+            many = len(fields[label]) > 10  # listas largas (agentes, campeones): un solo recargo
+            keys = [label] if many or fields[label] == ["Yes"] else [f"{label}={v}" for v in fields[label]]
+            extras |= dict.fromkeys(keys)
+    return {"name": f"{game.get('gameName', game_id)} - {names[category_id]}", "game_id": game_id,
+            "category_ids": [category_id], "price": price, "extras": extras,
+            "ignore": [f for f, options in fields.items() if not options and f not in used],
+            "min_price": 1, "max_price": 500, "delivery": [{"time": "Day3"}], "message": ""}
 
 
 def check_against_site(cfg, client):
@@ -399,6 +461,25 @@ class Bot:
         self.cfg, self.client, self.state, self.live = cfg, client, state, live
         self.seen = set()
 
+    def reload(self, path):
+        """Aplica cambios de config.json sin reiniciar. Devuelve False si no se debe ofertar."""
+        try:
+            stamp = Path(path).stat().st_mtime_ns
+            if stamp != getattr(self, "stamp", None):
+                first, self.stamp = not hasattr(self, "stamp"), stamp
+                self.cfg = load_config(path)
+                self.seen.clear()
+                self.valid = True
+                if not first:
+                    log.info("Configuración recargada")
+        except (ConfigError, OSError) as e:
+            self.valid = False
+            log.error("config.json no es válido, no se oferta hasta corregirlo: %s", e)
+        if self.live and self.valid and self.cfg.get("prices_reviewed") is not True:
+            log.warning("«Precios revisados» está desmarcado: en pausa")
+            return False
+        return self.valid
+
     def handle(self, request_id):
         try:
             request = self.client.request(request_id)
@@ -412,7 +493,8 @@ class Bot:
             raise Skip("caducada")
         values = {v["label"]: str(v["value"]) for v in request["boostingRequestDetails"]["descriptionValues"]}
         rule, price, delivery = pick_quote(self.cfg["rules"], str(request["gameId"]),
-                                           str(request["boostingCategoryId"]), values)
+                                           str(request["boostingCategoryId"]), values,
+                                           usd_rate(self.cfg))
         payload = build_payload(request, rule, price, delivery)
         summary = f"{rule['name']} | {price} USD | {delivery} | {SITE}boosting-request/{request_id}"
         if not self.live:
@@ -458,12 +540,13 @@ class Bot:
                     log.info("Saltada %s: %s", rid, e)
                 self.seen.add(rid)
 
-    def run(self, once=False):
+    def run(self, once=False, config_path=None):
         failures = 0
         while True:
             wait = self.cfg["poll_seconds"]
             try:
-                self.cycle()
+                if config_path is None or self.reload(config_path):
+                    self.cycle()
                 failures = 0
             except ApiError as e:
                 if once or e.status in (400, 401, 403, 404):
@@ -484,6 +567,21 @@ class Bot:
 
 # ---------------------------------------------------------------- CLI
 
+def login():
+    """Pide las credenciales, las comprueba con Eldorado y las guarda solo en este equipo."""
+    print("Créalas en https://www.eldorado.gg/dashboard/seller-api")
+    client_id = input("Client ID: ").strip()
+    secret = getpass.getpass("Client secret (no se ve al escribir): ").strip()
+    if not client_id or not secret:
+        raise ConfigError("faltan datos")
+    Client(client_id, secret)._auth()
+    path = HERE / ".env"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(f"ELDORADO_CLIENT_ID={client_id}\nELDORADO_CLIENT_SECRET={secret}\n")
+    print("Credenciales correctas, guardadas en", path)
+
+
 def load_env(path):
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -501,15 +599,23 @@ def main():
     p = sub.add_parser("form", help="categorías de un juego, o campos de una categoría")
     p.add_argument("game_id")
     p.add_argument("category_id", nargs="?")
+    sub.add_parser("login", help="guarda y comprueba tus credenciales")
+    p = sub.add_parser("panel", help="abre el editor de precios en el navegador")
+    p.add_argument("--port", type=int, default=8765)
     sub.add_parser("check", help="valida config.json contra los formularios reales")
     p = sub.add_parser("run", help="vigila solicitudes; sin --live solo simula")
     p.add_argument("--live", action="store_true", help="ENVÍA ofertas reales")
     p.add_argument("--once", action="store_true", help="una sola pasada")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if args.cmd == "login":
+        return login()
     load_env(HERE / ".env")
     client = Client(os.environ.get("ELDORADO_CLIENT_ID", ""), os.environ.get("ELDORADO_CLIENT_SECRET", ""))
 
+    if args.cmd == "panel":
+        import panel
+        return panel.serve(Path(args.config), client, args.port)
     if args.cmd == "games":
         for g in client.public("library"):
             if g["category"] == "RequestedBoosting" and args.search.lower() in g["gameName"].lower():
@@ -533,11 +639,11 @@ def main():
         print("Configuración válida" + (f", con {len(warnings)} aviso(s)" if warnings else ", sin avisos"))
         return
     if not client.id or not client.secret:
-        raise ConfigError("faltan ELDORADO_CLIENT_ID y ELDORADO_CLIENT_SECRET en .env")
+        raise ConfigError("faltan tus credenciales: ejecuta «python3 bot.py login»")
     if args.live and cfg.get("prices_reviewed") is not True:
-        raise ConfigError("pon tus precios y «prices_reviewed»: true antes de usar --live")
+        raise ConfigError("marca «Precios revisados» en el panel antes de usar --live")
     log.info("Modo %s", "LIVE: envía ofertas reales" if args.live else "SIMULACIÓN: no envía nada")
-    Bot(cfg, client, State(HERE / "state.json"), args.live).run(args.once)
+    Bot(cfg, client, State(HERE / "state.json"), args.live).run(args.once, args.config)
 
 
 if __name__ == "__main__":
