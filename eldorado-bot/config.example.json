@@ -1,0 +1,64 @@
+{
+  "prices_reviewed": false,
+  "poll_seconds": 15,
+  "seconds_between_offers": 3,
+  "max_offers_per_hour": 20,
+  "max_request_age_minutes": 120,
+  "rules": [
+    {
+      "name": "Valorant Rank Boost",
+      "game_id": "32",
+      "category_ids": ["0"],
+      "match": {"Server": ["EU"]},
+      "price": {
+        "type": "ladder",
+        "from": "Current Rank",
+        "to": "Desired Rank",
+        "steps": [
+          ["Iron I", 3], ["Iron II", 3], ["Iron III", 3],
+          ["Bronze I", 4], ["Bronze II", 4], ["Bronze III", 4],
+          ["Silver I", 5], ["Silver II", 5], ["Silver III", 5],
+          ["Gold I", 7], ["Gold II", 7], ["Gold III", 7],
+          ["Platinum I", 10], ["Platinum II", 10], ["Platinum III", 10],
+          ["Diamond I", 15], ["Diamond II", 15], ["Diamond III", 15],
+          ["Ascendant I", 0]
+        ]
+      },
+      "extras": {
+        "Completion Method=Solo": {},
+        "Completion Method=Duo": {"percent": 40},
+        "Offline mode": {},
+        "Solo queue": {"percent": 10},
+        "No 5 stack": {},
+        "Stream": {"percent": 10},
+        "Specific agents": {"percent": 15}
+      },
+      "ignore": ["Current RR", "Provide any additional information"],
+      "min_price": 5,
+      "max_price": 300,
+      "delivery": [
+        {"up_to": 3, "time": "Day1"},
+        {"up_to": 6, "time": "Day3"},
+        {"time": "Day7"}
+      ],
+      "message": "Hi! Experienced booster, I can start right away."
+    },
+    {
+      "name": "Valorant Net Wins",
+      "game_id": "32",
+      "category_ids": ["2"],
+      "match": {"Server": ["EU"]},
+      "price": {
+        "type": "per_unit",
+        "quantity": "Number of games",
+        "rates_by": "Current season rank",
+        "rates": {"Gold I": 2.5, "Gold II": 2.5, "Gold III": 2.5, "Platinum I": 3.5, "Platinum II": 3.5, "Platinum III": 3.5}
+      },
+      "extras": {"Completion Method=Solo": {}, "Completion Method=Duo": {"percent": 40}, "Offline mode": {}},
+      "ignore": ["Current RR", "Provide any additional information"],
+      "min_price": 5,
+      "max_price": 200,
+      "delivery": [{"up_to": 5, "time": "Day1"}, {"time": "Day3"}]
+    }
+  ]
+}
